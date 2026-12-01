@@ -16,6 +16,7 @@ import { getBankInterestRows, getBankUnsettledTotals, type BankUnsettledTotals }
 import { getDailyRewardRows } from "@/lib/dailyReward";
 import { FUND_PRINCIPAL_NAME } from "@/lib/holdings";
 import { buildMoneyFlow, type FlowEvent } from "@/lib/bankFlows";
+import { loanPrincipalOf } from "@/lib/loanInterest";
 import {
   computeFounderView,
   splitFounderAccounts,
@@ -166,7 +167,8 @@ export async function loadBankWideData(
       accounts.length > 0
         ? {
             depositsAzn: accounts.reduce((s, a) => s + a.depositedAzn, 0),
-            loansAzn: accounts.reduce((s, a) => s + a.outstandingLoanAzn, 0),
+            // Same principal-only measure the nightly snapshot records.
+            loansAzn: accounts.reduce((s, a) => s + loanPrincipalOf(a), 0),
           }
         : null,
     accounts,

@@ -870,6 +870,7 @@ export default async function BankPage({
                 outstandingAzn={account.outstandingLoanAzn}
                 monthlyPaymentAzn={account.monthlyPaymentAzn}
                 schedule={account.paymentSchedule}
+                daily={account.dailyLoan ?? null}
               />
             </div>
           </MotionSection>

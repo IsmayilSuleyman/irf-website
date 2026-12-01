@@ -3,6 +3,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getBankAccounts } from "@/lib/bank";
 import { getAssetTransactions } from "@/lib/sheets";
 import { computeAssetReserveAzn } from "@/lib/personalAssets";
+import { loanPrincipalOf } from "@/lib/loanInterest";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -37,7 +38,9 @@ export async function GET(req: Request) {
   }
 
   const depositsAzn = accounts.reduce((s, a) => s + a.depositedAzn, 0);
-  const loansAzn = accounts.reduce((s, a) => s + a.outstandingLoanAzn, 0);
+  // Principal only: a daily-interest loan's accrued interest grows a few
+  // qəpik every day and would otherwise land in Pul axını as a "new loan".
+  const loansAzn = accounts.reduce((s, a) => s + loanPrincipalOf(a), 0);
 
   const { data, error } = await supabase.rpc("record_bank_daily_snapshot", {
     p_secret: bearer,

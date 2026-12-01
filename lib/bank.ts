@@ -3,12 +3,23 @@ import { getSheetsReadAuth } from "@/lib/googleAuth";
 import { unstable_cache } from "next/cache";
 import { formatAzn } from "@/lib/portfolio";
 import { isPaymentPaid, simplifyText } from "@/lib/bankShared";
+import {
+  parseDailyLoanTerms,
+  withDailyLoanInterest,
+  type DailyLoanState,
+  type DailyLoanTerms,
+} from "@/lib/loanInterest";
 
 export type BankPaymentScheduleItem = {
   amountAzn: number | null;
   date: string;
   label: string | null;
   status: string | null;
+  // Filled only on daily-interest loans (lib/loanInterest): how the amount
+  // splits, and whether it was re-priced by the engine (an unpaid row).
+  principalAzn?: number;
+  interestAzn?: number;
+  projected?: boolean;
 };
 
 export type BankAccount = {
@@ -24,6 +35,11 @@ export type BankAccount = {
   paymentSchedule: BankPaymentScheduleItem[];
   termMonths: number | null;
   updatedAt: string | null;
+  /** Set when the row's LoanPrincipal / LoanStartDate / LoanRatePct cells
+   *  are all filled — the loan then runs on daily interest. */
+  loanTerms?: DailyLoanTerms | null;
+  /** The engine's result for such a loan (getBankAccounts fills it). */
+  dailyLoan?: DailyLoanState | null;
 };
 
 // One auth client per instance (token reuse) — see lib/googleAuth.
@@ -301,6 +317,27 @@ const NEXT_PAYMENT_DATE_HEADERS = [
   "novbetiodenistarixi",
   "odenistarixi",
 ];
+// Daily-interest loan terms (lib/loanInterest). Exact header match, so
+// "LoanRatePct" can't collide with the deposit's "AnnualRatePct" nor
+// "LoanPrincipal" with the "loan" balance column.
+const LOAN_PRINCIPAL_HEADERS = [
+  "loanprincipal",
+  "loanprincipalazn",
+  "loanamount",
+  "kreditmeblegi",
+];
+const LOAN_START_HEADERS = [
+  "loanstartdate",
+  "loanstart",
+  "kreditbaslangici",
+  "kreditverilmetarixi",
+];
+const LOAN_RATE_HEADERS = [
+  "loanratepct",
+  "loanrate",
+  "loanannualratepct",
+  "kreditfaizi",
+];
 const PAYMENT_SCHEDULE_HEADERS = [
   "paymentschedule",
   "paymentplan",
@@ -369,6 +406,9 @@ async function parseBankAccounts(): Promise<BankAccount[]> {
   const monthlyPaymentCol = findColumn(headerRow, MONTHLY_PAYMENT_HEADERS);
   const nextPaymentDateCol = findColumn(headerRow, NEXT_PAYMENT_DATE_HEADERS);
   const paymentScheduleCol = findColumn(headerRow, PAYMENT_SCHEDULE_HEADERS);
+  const loanPrincipalCol = findColumn(headerRow, LOAN_PRINCIPAL_HEADERS);
+  const loanStartCol = findColumn(headerRow, LOAN_START_HEADERS);
+  const loanRateCol = findColumn(headerRow, LOAN_RATE_HEADERS);
 
   const out: BankAccount[] = [];
   const startRow = headerRowIndex >= 0 ? headerRowIndex + 1 : 1;
@@ -401,6 +441,14 @@ async function parseBankAccounts(): Promise<BankAccount[]> {
         paymentScheduleCol == null ? [] : parsePaymentSchedule(row[paymentScheduleCol]),
       termMonths: termCol == null ? null : parseWholeNumber(row[termCol]),
       updatedAt,
+      loanTerms:
+        loanPrincipalCol == null || loanStartCol == null || loanRateCol == null
+          ? null
+          : parseDailyLoanTerms(
+              parseNumeric(row[loanPrincipalCol]),
+              parseText(row[loanStartCol]),
+              parsePercent(row[loanRateCol]),
+            ),
     });
   }
 
@@ -419,13 +467,17 @@ const getCachedBankAccounts = unstable_cache(
 let lastGoodAccounts: BankAccount[] | null = null;
 
 export async function getBankAccounts(): Promise<BankAccount[]> {
+  // Daily-interest loans are valued AFTER the cache, against the current
+  // clock — the cached Sheet read (and the last-good fallback, which can be
+  // hours old) holds only the raw cells, never a stale "today".
+  const now = new Date();
   try {
     const accounts = await getCachedBankAccounts();
     lastGoodAccounts = accounts;
-    return accounts;
+    return accounts.map((a) => withDailyLoanInterest(a, now));
   } catch (err) {
     console.error("[bank] Google Sheets fetch failed, serving fallback:", err);
-    return lastGoodAccounts ?? [];
+    return (lastGoodAccounts ?? []).map((a) => withDailyLoanInterest(a, now));
   }
 }
 
