@@ -9,7 +9,7 @@ import { ICON_BTN } from "@/components/iconButton";
 // inline script in app/layout.tsx; these buttons just flip the class and
 // persist the choice. Two faces of one control:
 //   · ThemeButton — the round header-cluster button on the app pages
-//     (fund header, bank header, the calculator's top bar);
+//     (fund header, bank header, the calculator's top bar, the studio's);
 //   · ThemeToggle — the floating corner switch, now only for the public
 //     pages (welcome / login / portal / register) that have no header
 //     cluster to carry it.
@@ -73,7 +73,9 @@ export function ThemeButton() {
 export function ThemeToggle() {
   const pathname = usePathname();
   const { dark, toggle } = useTheme();
-  if (isAppRoute(pathname)) return null;
+  // /studio has ThemeButton in its own top bar, and its corner belongs to
+  // the phone's floating poster preview.
+  if (isAppRoute(pathname) || pathname.startsWith("/studio")) return null;
 
   return (
     <button
