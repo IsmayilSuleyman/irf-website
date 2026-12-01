@@ -90,8 +90,8 @@ Aliases are supported too, so you can also use labels like `Sahib`, `Depozit`, a
 
 A loan switches to **daily interest on the remaining principal** (`lib/loanInterest.ts`) when its row fills all three of:
 
-- `LoanPrincipal`: the amount handed over (e.g. `808.9`)
-- `LoanStartDate`: the day it was handed over (`2026-10-06`); interest counts from here
+- `LoanPrincipal`: the amount handed over (e.g. `1000`)
+- `LoanStartDate`: the day it was handed over (e.g. `2026-09-30`); interest counts from here
 - `LoanRatePct`: nominal annual rate (`12%`); one day costs principal × rate / 365. A blank cell keeps the loan on the old fixed schedule, so write `0%` for an interest-free one.
 
 For such a loan the schedule's **paid** rows must carry the real payment day and the real amount (one row per payment, early or partial ones included). Each payment pays the interest owed so far, then the principal. The **unpaid** rows keep their due dates, but the app re-prices their amounts into equal installments that close the loan on the last date. The `loan`, `MonthlyPaymentAZN` and `NextPaymentDate` cells are ignored for these rows: the app shows "what closes the loan today" (principal + interest accrued so far) instead.

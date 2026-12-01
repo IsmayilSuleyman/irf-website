@@ -11,14 +11,16 @@ const { ROWS } = vi.hoisted(() => ({
       "MaturityDate", "loan", "MonthlyPaymentAZN", "NextPaymentDate", "PaymentSchedule",
       "LoanPrincipal", "LoanStartDate", "LoanRatePct",
     ],
+    // A made-up daily-interest loan (the same one tests/loanInterest uses)…
     [
-      "QALİB SÜLEYMANOV", "2026-04-15", "0", "", "", "", "", "200", "200", "2027-01-06",
-      "2026-11-02|300|Ödənildi|Noyabr ödənişi; 2026-11-05|25.12|Ödənildi|Noyabr ödənişi; " +
-        "2026-11-30|300|Ödənildi|Dekabr ödənişi; 2027-01-06|200|Planlaşdırılır|Yanvar ödənişi;",
-      "808.9", "2026-10-06", "12%",
+      "BORCALAN A", "2026-09-30", "0", "", "", "", "", "280", "280", "2026-12-31",
+      "2026-10-31|400|Ödənildi|Oktyabr ödənişi; 2026-11-03|50|Ödənildi|Noyabr ödənişi; " +
+        "2026-11-30|300|Ödənildi|Noyabr ödənişi; 2026-12-31|280|Planlaşdırılır|Dekabr ödənişi;",
+      "1000", "2026-09-30", "12%",
     ],
+    // …and a legacy loan with the three cells left blank.
     [
-      "SEVİNC MƏMMƏDOVA", "2026-04-15", "0.3", "", "", "", "", "655", "73", "2026-12-10",
+      "BORCALAN B", "2026-09-01", "0.3", "", "", "", "", "146", "73", "2026-12-10",
       "2026-11-10|73|Ödənildi|Noyabr ödənişi;2026-12-10|73|Planlaşdırılır|Dekabr ödənişi",
     ],
   ],
@@ -45,17 +47,17 @@ afterAll(() => {
 describe("getBankAccounts with daily-loan columns", () => {
   it("runs the filled row on daily interest and leaves the blank one alone", async () => {
     const { getBankAccounts } = await import("@/lib/bank");
-    const [qalib, sevinc] = await getBankAccounts();
+    const [daily, legacy] = await getBankAccounts();
 
-    expect(qalib.loanTerms).toEqual({ principalAzn: 808.9, startDate: "2026-10-06", annualRatePct: 12 });
-    expect(qalib.annualRatePct).toBeNull(); // the deposit rate stays the deposit's
-    expect(qalib.outstandingLoanAzn).toBe(195.57);
-    expect(qalib.monthlyPaymentAzn).toBe(197.89);
-    expect(qalib.dailyLoan?.totalInterestAzn).toBe(14.11);
+    expect(daily.loanTerms).toEqual({ principalAzn: 1000, startDate: "2026-09-30", annualRatePct: 12 });
+    expect(daily.annualRatePct).toBeNull(); // the deposit rate stays the deposit's
+    expect(daily.outstandingLoanAzn).toBe(265.86);
+    expect(daily.monthlyPaymentAzn).toBe(268.48);
+    expect(daily.dailyLoan?.totalInterestAzn).toBe(18.48);
 
-    expect(sevinc.loanTerms).toBeNull();
-    expect(sevinc.dailyLoan).toBeUndefined();
-    expect(sevinc.outstandingLoanAzn).toBe(655);
-    expect(sevinc.paymentSchedule[1].amountAzn).toBe(73);
+    expect(legacy.loanTerms).toBeNull();
+    expect(legacy.dailyLoan).toBeUndefined();
+    expect(legacy.outstandingLoanAzn).toBe(146);
+    expect(legacy.paymentSchedule[1].amountAzn).toBe(73);
   });
 });
