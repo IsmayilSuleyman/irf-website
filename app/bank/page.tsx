@@ -823,21 +823,6 @@ export default async function BankPage({
           </div>
         </MotionSection>
 
-        {/* ── Qızılım: physical AzerGold pieces the holder keeps, with
-            İsmayılBank's buyback offer beside AzerGold's own prices. Only
-            for holders listed on the Qızıl tab. ── */}
-        {gold ? (
-          <MotionSection delay={0.045}>
-            <div id="qizilim" className="mt-8 scroll-mt-6">
-              <PhysicalGoldCard
-                lines={gold.lines}
-                pricesDateIso={gold.pricesDateIso}
-                pricesAvailable={gold.pricesAvailable}
-              />
-            </div>
-          </MotionSection>
-        ) : null}
-
         {/* ── The vault: other assets, stored at the bank but OUTSIDE the
             balance above — the card itself says so. ── */}
         {/* Always renders: unowned assets show as podium invitations, so
@@ -885,6 +870,22 @@ export default async function BankPage({
                 outstandingAzn={account.outstandingLoanAzn}
                 monthlyPaymentAzn={account.monthlyPaymentAzn}
                 schedule={account.paymentSchedule}
+              />
+            </div>
+          </MotionSection>
+        ) : null}
+
+        {/* ── Qızılım: physical AzerGold pieces the holder keeps, with
+            İsmayılBank's buyback offer beside AzerGold's own. Sits right
+            under the credits card. Only for holders listed on the Qızıl
+            tab. ── */}
+        {gold ? (
+          <MotionSection delay={0.1}>
+            <div id="qizilim" className="mt-10 scroll-mt-6">
+              <PhysicalGoldCard
+                lines={gold.lines}
+                pricesDateIso={gold.pricesDateIso}
+                pricesAvailable={gold.pricesAvailable}
               />
             </div>
           </MotionSection>
