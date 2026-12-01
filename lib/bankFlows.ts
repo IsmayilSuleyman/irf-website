@@ -68,7 +68,15 @@ export type FlowScheduleAccount = {
   name: string;
   depositedAzn: number;
   outstandingLoanAzn: number;
-  paymentSchedule: { date: string; amountAzn: number | null; status: string | null; label: string | null }[];
+  paymentSchedule: {
+    date: string;
+    amountAzn: number | null;
+    status: string | null;
+    label: string | null;
+    /** Daily-interest loans only: the part of a paid row that cut the
+     *  principal — what the principal-only snapshot actually drops by. */
+    principalAzn?: number;
+  }[];
 };
 
 export type FlowBondTrade = {
@@ -174,20 +182,37 @@ export function buildMoneyFlow(input: MoneyFlowInput): FlowEvent[] {
   const isFounder = (name: string | null) => !!founder && sameName(name, founder);
 
   // --- Paid installments, available for name-matching the loan deltas. ---
-  const paidInstallments: { name: string; date: string; amountAzn: number; used: boolean }[] = [];
+  // A daily-interest loan's snapshot records principal only, so its drop
+  // on a payment day is the payment's principal part — matched as well.
+  const paidInstallments: {
+    name: string;
+    date: string;
+    amountAzn: number;
+    principalAzn: number | null;
+    used: boolean;
+  }[] = [];
   for (const acc of input.accounts) {
     for (const item of acc.paymentSchedule) {
       if (item.amountAzn == null || item.amountAzn <= 0) continue;
       if (!isPaymentPaid(item.status)) continue;
       const date = isoFromSheetDate(item.date);
       if (!date) continue;
-      paidInstallments.push({ name: acc.name, date, amountAzn: item.amountAzn, used: false });
+      paidInstallments.push({
+        name: acc.name,
+        date,
+        amountAzn: item.amountAzn,
+        principalAzn: item.principalAzn ?? null,
+        used: false,
+      });
     }
   }
   const claimInstallment = (amountAzn: number, date: string) => {
     let best: (typeof paidInstallments)[number] | null = null;
     for (const p of paidInstallments) {
-      if (p.used || Math.abs(p.amountAzn - amountAzn) > 0.005) continue;
+      const matches =
+        Math.abs(p.amountAzn - amountAzn) <= 0.005 ||
+        (p.principalAzn != null && Math.abs(p.principalAzn - amountAzn) <= 0.005);
+      if (p.used || !matches) continue;
       const gap = daysApart(p.date, date);
       if (gap > 10) continue;
       if (!best || gap < daysApart(best.date, date)) best = p;

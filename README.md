@@ -68,7 +68,7 @@ Paste the entire JSON key as a single-line value in `GOOGLE_SERVICE_ACCOUNT_JSON
 The private bank dashboard reads a separate tab from the same Google Sheet. By default it looks for:
 
 - `BANK_SHEET_TAB=BankAccounts`
-- `BANK_SHEET_RANGE=A1:D1000`
+- `BANK_SHEET_RANGE=A1:Z1000` (keep it wide enough for every column below)
 
 Recommended column headers:
 
@@ -85,6 +85,16 @@ Recommended column headers:
 - `payment_schedule` optional (`2026-05-20|145|Növbədə|May ödənişi;2026-06-20|145|Planlaşdırılır|İyun ödənişi` or JSON array)
 
 Aliases are supported too, so you can also use labels like `Sahib`, `Depozit`, and `Kredit`.
+
+### Daily-interest loans
+
+A loan switches to **daily interest on the remaining principal** (`lib/loanInterest.ts`) when its row fills all three of:
+
+- `LoanPrincipal`: the amount handed over (e.g. `808.9`)
+- `LoanStartDate`: the day it was handed over (`2026-10-06`); interest counts from here
+- `LoanRatePct`: nominal annual rate (`12%`); one day costs principal × rate / 365. A blank cell keeps the loan on the old fixed schedule, so write `0%` for an interest-free one.
+
+For such a loan the schedule's **paid** rows must carry the real payment day and the real amount (one row per payment, early or partial ones included). Each payment pays the interest owed so far, then the principal. The **unpaid** rows keep their due dates, but the app re-prices their amounts into equal installments that close the loan on the last date. The `loan`, `MonthlyPaymentAZN` and `NextPaymentDate` cells are ignored for these rows: the app shows "what closes the loan today" (principal + interest accrued so far) instead.
 
 The logged-in user's `user_metadata.full_name` must match the bank sheet name, just like the IRF sheet linkage.
 

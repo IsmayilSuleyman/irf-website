@@ -1,6 +1,7 @@
 import { isPaymentPaid } from "@/lib/bankShared";
 import type { BankPaymentScheduleItem } from "@/lib/bank";
-import { formatGrouped } from "@/lib/portfolio";
+import type { DailyLoanState } from "@/lib/loanInterest";
+import { formatGrouped, formatGroupedTrim } from "@/lib/portfolio";
 
 // The /bank credit section as ONE story instead of three floating tiles and
 // a flat table: how much is left (hero), what happens next (highlighted next
@@ -60,6 +61,7 @@ export function CreditPanel({
   monthlyPaymentAzn,
   schedule,
   title = "İsmayılBank ilə olan kreditim",
+  daily = null,
 }: {
   outstandingAzn: number;
   monthlyPaymentAzn: number | null;
@@ -67,6 +69,9 @@ export function CreditPanel({
   /** Header eyebrow — personal installment debts reuse this panel with
    *  their own name. */
   title?: string;
+  /** A daily-interest loan's engine result (lib/loanInterest): adds the
+   *  principal/interest split, so the borrower sees early payments pay off. */
+  daily?: DailyLoanState | null;
 }) {
   const now = new Date();
   const firstUnpaidIdx = schedule.findIndex((p) => !isPaymentPaid(p.status));
@@ -134,8 +139,14 @@ export function CreditPanel({
               </span>
             </p>
             <p className="mt-1.5 text-xs text-black/45 dark:text-white/50">
-              {settled ? "kredit bağlanıb" : "qalan borc"}
+              {settled ? "kredit bağlanıb" : daily ? "bu günə qalan borc" : "qalan borc"}
             </p>
+            {daily && !settled ? (
+              <p className="mt-1 text-[11px] tabular-nums text-black/40 dark:text-white/45">
+                əsas borc {formatAmount(daily.principalRemainingAzn)} ₼ + faiz{" "}
+                {formatAmount(daily.accruedInterestAzn)} ₼
+              </p>
+            ) : null}
           </div>
 
           {next ? (
@@ -209,6 +220,49 @@ export function CreditPanel({
               ) : null}
             </div>
           </>
+        ) : null}
+
+        {/* Daily interest: the rate, what one day costs now, and what has
+            been / will be paid — so an early payment visibly shrinks it. */}
+        {daily ? (
+          <div className="mt-6 rounded-card border border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.03] px-4 py-3.5">
+            <dl className="grid grid-cols-3 gap-3">
+              <div className="min-w-0">
+                <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 dark:text-white/50">
+                  Faiz
+                </dt>
+                <dd className="num mt-1 text-sm font-semibold tabular-nums text-ink dark:text-white/90">
+                  {formatGroupedTrim(daily.terms.annualRatePct, 2)}% illik
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 dark:text-white/50">
+                  Gündəlik
+                </dt>
+                <dd className="num mt-1 text-sm font-semibold tabular-nums text-ink dark:text-white/90">
+                  {settled ? "—" : `${formatAmount(daily.dailyInterestAzn)} ₼`}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 dark:text-white/50">
+                  Ümumi faiz
+                </dt>
+                <dd className="num mt-1 text-sm font-semibold tabular-nums text-ink dark:text-white/90">
+                  {formatAmount(daily.totalInterestAzn)} ₼
+                </dd>
+              </div>
+            </dl>
+            <p className="mt-3 text-[11px] leading-relaxed text-black/50 dark:text-white/55">
+              Faiz hər gün yalnız qalan əsas borca hesablanır: tez ödədikcə faiz
+              azalır və növbəti ödənişlər yenidən hesablanır.
+              {daily.interestPaidAzn > 0
+                ? ` İndiyədək ${formatAmount(daily.interestPaidAzn)} ₼ faiz ödənilib.`
+                : ""}
+              {daily.overpaidAzn > 0
+                ? ` Artıq ödəniş: ${formatAmount(daily.overpaidAzn)} ₼.`
+                : ""}
+            </p>
+          </div>
         ) : null}
       </div>
 
@@ -288,6 +342,12 @@ export function CreditPanel({
                   {r.item.label ? (
                     <p className="mt-0.5 truncate text-[11px] text-black/40 dark:text-white/40">
                       {r.item.label}
+                    </p>
+                  ) : null}
+                  {r.item.principalAzn != null && r.item.interestAzn != null ? (
+                    <p className="mt-0.5 truncate text-[11px] tabular-nums text-black/40 dark:text-white/40">
+                      əsas {formatAmount(r.item.principalAzn)} ₼ · faiz{" "}
+                      {formatAmount(r.item.interestAzn)} ₼
                     </p>
                   ) : null}
                 </div>
