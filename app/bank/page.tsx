@@ -20,6 +20,8 @@ import { getBondFundingAzn, getMyBondHoldings } from "@/lib/bonds";
 import { getAssetTransactions, getGoldHoldingRows } from "@/lib/sheets";
 import { getAzerGoldPrices } from "@/lib/azergold";
 import { buildGoldHoldings, priceGoldHoldings } from "@/lib/physicalGold";
+import { goldLiveInitOf } from "@/lib/goldLive";
+import { getGoldCloses, getGoldLiveQuote } from "@/lib/goldLiveServer";
 import { PhysicalGoldCard } from "@/components/PhysicalGoldCard";
 import {
   PURCHASABLE_ASSETS,
@@ -400,11 +402,20 @@ export default async function BankPage({
         .then(async (rows) => {
           const lines = buildGoldHoldings(name, rows);
           if (lines.length === 0) return null;
-          const prices = await getAzerGoldPrices();
+          // AzerGold and GLDM in parallel: our offer is AzerGold's midpoint
+          // moved by GLDM since the close before AzerGold's table date.
+          const [prices, closes, quote] = await Promise.all([
+            getAzerGoldPrices(),
+            getGoldCloses(),
+            getGoldLiveQuote(),
+          ]);
           return {
             lines: priceGoldHoldings(lines, prices),
             pricesDateIso: prices?.buybackDateIso ?? null,
             pricesAvailable: prices != null,
+            live: prices
+              ? goldLiveInitOf(closes, quote, prices.buybackDateIso)
+              : null,
           };
         })
         .catch(() => null)
@@ -887,6 +898,7 @@ export default async function BankPage({
                 lines={gold.lines}
                 pricesDateIso={gold.pricesDateIso}
                 pricesAvailable={gold.pricesAvailable}
+                live={gold.live}
               />
             </div>
           </MotionSection>
