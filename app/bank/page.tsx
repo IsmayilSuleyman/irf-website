@@ -17,7 +17,10 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { displayNameOf, formatBakuDate, initialsOf } from "@/lib/user";
 import { getBankProductTerms } from "@/lib/bankTerms";
 import { getBondFundingAzn, getMyBondHoldings } from "@/lib/bonds";
-import { getAssetTransactions } from "@/lib/sheets";
+import { getAssetTransactions, getGoldHoldingRows } from "@/lib/sheets";
+import { getAzerGoldPrices } from "@/lib/azergold";
+import { buildGoldHoldings, priceGoldHoldings } from "@/lib/physicalGold";
+import { PhysicalGoldCard } from "@/components/PhysicalGoldCard";
 import {
   PURCHASABLE_ASSETS,
   buildAssetPositions,
@@ -94,11 +97,13 @@ function QuickActions({
   hasBonds,
   hasCredit,
   hasAssets,
+  hasGold,
 }: {
   hasDeposit: boolean;
   hasBonds: boolean;
   hasCredit: boolean;
   hasAssets: boolean;
+  hasGold: boolean;
 }) {
   // The balance hero always renders now, so its anchor is always a valid
   // target — the card follows the hero's own label rule.
@@ -129,6 +134,22 @@ function QuickActions({
                 <rect x="3" y="5" width="18" height="14" rx="2" />
                 <path d="M3 10h18" />
                 <path d="M7 15h4" />
+              </svg>
+            ),
+          },
+        ]
+      : []),
+    // Physical AzerGold pieces the holder keeps — only for those who own some.
+    ...(hasGold
+      ? [
+          {
+            href: "#qizilim",
+            label: "Qızılım",
+            desc: "Külçə və geri alış təklifimiz",
+            icon: (
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M9 5h6l2.4 4.5H6.6L9 5Z" />
+                <path d="M6.5 12.5h11L20 18H4l2.5-5.5Z" />
               </svg>
             ),
           },
@@ -372,6 +393,22 @@ export default async function BankPage({
   // pass throw first (the await below still receives it).
   adminPromise.catch(() => undefined);
   sharedPromise.catch(() => undefined);
+  // Physical gold (Qızıl tab) — AzerGold's prices are fetched only for a
+  // holder who actually owns a piece, chained straight off the sheet read.
+  const goldPromise = name
+    ? getGoldHoldingRows()
+        .then(async (rows) => {
+          const lines = buildGoldHoldings(name, rows);
+          if (lines.length === 0) return null;
+          const prices = await getAzerGoldPrices();
+          return {
+            lines: priceGoldHoldings(lines, prices),
+            pricesDateIso: prices?.buybackDateIso ?? null,
+            pricesAvailable: prices != null,
+          };
+        })
+        .catch(() => null)
+    : Promise.resolve(null);
   const [
     sheetAccount,
     bonds,
@@ -386,6 +423,7 @@ export default async function BankPage({
     founderMode,
     rewardState,
     personalDebts,
+    gold,
   ] = await Promise.all([
     getBankAccountByName(name),
     getMyBondHoldings(),
@@ -409,6 +447,7 @@ export default async function BankPage({
     // depend on the viewer alone.
     supabase ? getDailyRewardState(supabase, user.id) : Promise.resolve(null),
     supabase ? getMyPersonalDebts(supabase) : Promise.resolve(null),
+    goldPromise,
   ]);
   // Same live pricing the dashboard shows: sheet value + the current
   // session's delta, scaled to the holder's slice of the fund. Started
@@ -461,12 +500,13 @@ export default async function BankPage({
   });
 
   // Bonds are bought on /bonds without any bank-sheet row, so a bondholder can
-  // legitimately have no row at all. Fall back to a zero-deposit account for
-  // them — otherwise their balance would sit behind the "hesab tapılmadı"
-  // screen below and they'd have no way to see what they hold.
+  // legitimately have no row at all — nor can someone who only owns physical
+  // gold (Qızıl tab). Fall back to a zero-deposit account for them —
+  // otherwise what they hold would sit behind the "hesab tapılmadı" screen
+  // below and they'd have no way to see it.
   const account: BankAccount | undefined =
     sheetAccount ??
-    (bonds.totalUnits > 0
+    (bonds.totalUnits > 0 || gold != null
       ? {
           annualRatePct: null,
           depositedAzn: 0,
@@ -690,6 +730,7 @@ export default async function BankPage({
     interestAzn <= 0 &&
     account.outstandingLoanAzn <= 0 &&
     bonds.totalUnits <= 0 &&
+    gold == null &&
     account.paymentSchedule.length === 0;
 
   return (
@@ -749,6 +790,7 @@ export default async function BankPage({
             hasBonds={bonds.totalUnits > 0}
             hasCredit={account.outstandingLoanAzn > 0 || account.paymentSchedule.length > 0}
             hasAssets
+            hasGold={gold != null}
           />
         </MotionSection>
 
@@ -780,6 +822,21 @@ export default async function BankPage({
             )}
           </div>
         </MotionSection>
+
+        {/* ── Qızılım: physical AzerGold pieces the holder keeps, with
+            İsmayılBank's buyback offer beside AzerGold's own prices. Only
+            for holders listed on the Qızıl tab. ── */}
+        {gold ? (
+          <MotionSection delay={0.045}>
+            <div id="qizilim" className="mt-8 scroll-mt-6">
+              <PhysicalGoldCard
+                lines={gold.lines}
+                pricesDateIso={gold.pricesDateIso}
+                pricesAvailable={gold.pricesAvailable}
+              />
+            </div>
+          </MotionSection>
+        ) : null}
 
         {/* ── The vault: other assets, stored at the bank but OUTSIDE the
             balance above — the card itself says so. ── */}

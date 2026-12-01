@@ -401,6 +401,75 @@ export async function getAssetTransactions(): Promise<AssetTransaction[]> {
   return out;
 }
 
+/** One row of the Qızıl tab — physical AzerGold pieces a holder owns. */
+export type GoldHoldingRow = {
+  holderName: string;
+  /** As typed (ISO expected); shown back as the purchase date. */
+  date: string;
+  /** Col C: the AzerGold product link (azergold.gift/mehsul/65) or its id. */
+  productRef: string;
+  /** Col D: pieces; blank = 1, negative = sold back. */
+  count: number;
+};
+
+// Physical-gold ledger (the Qızıl tab): A holder, B date, C AzerGold product,
+// D count. Same isolation as Aktivlər — its own read, so a tab that doesn't
+// exist yet reads as an empty ledger instead of breaking the batch, and
+// transient failures fall back to the last good rows instead of caching
+// "owns nothing".
+const getCachedGoldSheetRows = unstable_cache(
+  async (): Promise<string[][]> => {
+    const sheetId = process.env.SHEET_ID;
+    if (!sheetId) return [];
+    try {
+      const sheets = sheetsApi({ version: "v4", auth: getAuth() });
+      const res = await sheets.spreadsheets.values.get({
+        spreadsheetId: sheetId,
+        range: "'Qızıl'!A2:D200",
+      });
+      return (res.data.values ?? []) as string[][];
+    } catch (err) {
+      const code = (err as { code?: number | string })?.code;
+      if (code === 400 || code === 404 || code === "400" || code === "404") {
+        return [];
+      }
+      throw err;
+    }
+  },
+  ["irf-gold-holdings"],
+  { revalidate: 60, tags: ["sheet"] },
+);
+
+let lastGoodGoldRows: string[][] | null = null;
+
+export async function getGoldHoldingRows(): Promise<GoldHoldingRow[]> {
+  let rows: string[][];
+  try {
+    rows = await getCachedGoldSheetRows();
+    lastGoodGoldRows = rows;
+  } catch (err) {
+    console.error("Qızıl sheet fetch failed, serving fallback:", err);
+    rows = lastGoodGoldRows ?? [];
+  }
+  const out: GoldHoldingRow[] = [];
+  for (const row of rows) {
+    if (!row) continue;
+    const holderName = row[0]?.toString().trim();
+    const productRef = row[2]?.toString().trim();
+    if (!holderName || !productRef) continue;
+    const countRaw = row[3]?.toString().trim();
+    const count = countRaw ? parseAzn(countRaw) : 1;
+    if (!Number.isFinite(count) || count === 0) continue;
+    out.push({
+      holderName,
+      date: row[1]?.toString().trim() ?? "",
+      productRef,
+      count,
+    });
+  }
+  return out;
+}
+
 export type Debt = {
   name: string;
   originalAzn: number;
