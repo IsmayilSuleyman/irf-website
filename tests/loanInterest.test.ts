@@ -22,40 +22,42 @@ const row = (date: string, amountAzn: number | null, status: string | null = PLA
   label: null,
 });
 
-// Qalib's real loan: 808,9 ₼ on 6 Oct 2026 at 12 % a year for 3 months.
-// The old fixed schedule was 3 × 275,04 = 825,12 ₼ (16,22 ₼ interest)
-// whenever he paid; he paid 300 on 2 Nov, 25,12 on 5 Nov, 300 on 30 Nov.
-const QALIB_TERMS: DailyLoanTerms = { principalAzn: 808.9, startDate: "2026-10-06", annualRatePct: 12 };
-const QALIB_SCHEDULE = [
-  row("2026-11-02", 300, PAID),
-  row("2026-11-05", 25.12, PAID),
+// A made-up loan: 1.000 ₼ on 30 Sep 2026 at 12 % a year, paid back early
+// and unevenly (400, then 50 three days later, then 300), with one 280 ₼
+// row still planned. The day gaps (31, 3, 27, then 31) keep the interest
+// easy to check by hand.
+const LOAN_TERMS: DailyLoanTerms = { principalAzn: 1000, startDate: "2026-09-30", annualRatePct: 12 };
+const LOAN_SCHEDULE = [
+  row("2026-10-31", 400, PAID),
+  row("2026-11-03", 50, PAID),
   row("2026-11-30", 300, PAID),
-  row("2027-01-06", 200),
+  row("2026-12-31", 280),
 ];
+const BORROWER = "BORCALAN A";
 
 describe("computeDailyLoan", () => {
   it("charges interest on the remaining principal, day by day, interest first", () => {
-    const s = computeDailyLoan(QALIB_TERMS, QALIB_SCHEDULE, TODAY);
-    // 6 Oct → 2 Nov = 27 days on 808,9 ₼ at 12 %: 808,9·0,12·27/365 = 7,18 ₼.
-    expect(s.schedule[0]).toMatchObject({ amountAzn: 300, interestAzn: 7.18, principalAzn: 292.82, projected: false });
-    // 2 Nov → 5 Nov = 3 days on 516,08 ₼: 0,51 ₼.
-    expect(s.schedule[1]).toMatchObject({ amountAzn: 25.12, interestAzn: 0.51, principalAzn: 24.61, projected: false });
-    // 5 Nov → 30 Nov = 25 days on 491,47 ₼: 4,04 ₼.
-    expect(s.schedule[2]).toMatchObject({ amountAzn: 300, interestAzn: 4.04, principalAzn: 295.96, projected: false });
-    expect(s.principalRemainingAzn).toBe(195.51);
-    // One day (30 Nov → 1 Dec) on 195,51 ₼.
-    expect(s.accruedInterestAzn).toBe(0.06);
-    expect(s.payoffTodayAzn).toBe(195.57);
-    expect(s.dailyInterestAzn).toBe(0.06);
+    const s = computeDailyLoan(LOAN_TERMS, LOAN_SCHEDULE, TODAY);
+    // 30 Sep → 31 Oct = 31 days on 1.000 ₼ at 12 %: 1000·0,12·31/365 = 10,19 ₼.
+    expect(s.schedule[0]).toMatchObject({ amountAzn: 400, interestAzn: 10.19, principalAzn: 389.81, projected: false });
+    // 31 Oct → 3 Nov = 3 days on 610,19 ₼: 0,60 ₼.
+    expect(s.schedule[1]).toMatchObject({ amountAzn: 50, interestAzn: 0.6, principalAzn: 49.4, projected: false });
+    // 3 Nov → 30 Nov = 27 days on 560,79 ₼: 4,98 ₼.
+    expect(s.schedule[2]).toMatchObject({ amountAzn: 300, interestAzn: 4.98, principalAzn: 295.02, projected: false });
+    expect(s.principalRemainingAzn).toBe(265.77);
+    // One day (30 Nov → 1 Dec) on 265,77 ₼.
+    expect(s.accruedInterestAzn).toBe(0.09);
+    expect(s.payoffTodayAzn).toBe(265.86);
+    expect(s.dailyInterestAzn).toBe(0.09);
     expect(s.asOf).toBe("2026-12-01");
   });
 
   it("re-prices the unpaid row so the early payments actually cut the interest", () => {
-    const s = computeDailyLoan(QALIB_TERMS, QALIB_SCHEDULE, TODAY);
-    // 30 Nov → 6 Jan = 37 days on 195,51 ₼: 2,38 ₼ → the last payment is 197,89 ₼, not 200.
-    expect(s.schedule[3]).toMatchObject({ amountAzn: 197.89, interestAzn: 2.38, principalAzn: 195.51, projected: true });
-    expect(s.interestPaidAzn).toBe(11.73);
-    expect(s.totalInterestAzn).toBe(14.11); // vs the fixed 16,22 ₼ of the old 3 × 275,04 schedule
+    const s = computeDailyLoan(LOAN_TERMS, LOAN_SCHEDULE, TODAY);
+    // 30 Nov → 31 Dec = 31 days on 265,77 ₼: 2,71 ₼ → the last payment is 268,48 ₼, not the planned 280.
+    expect(s.schedule[3]).toMatchObject({ amountAzn: 268.48, interestAzn: 2.71, principalAzn: 265.77, projected: true });
+    expect(s.interestPaidAzn).toBe(15.77);
+    expect(s.totalInterestAzn).toBe(18.48);
   });
 
   it("splits a fresh loan into equal installments that land exactly on zero", () => {
@@ -132,12 +134,12 @@ describe("computeDailyLoan", () => {
 
 describe("parseDailyLoanTerms", () => {
   it("needs all three cells, but an explicit 0 % is a valid rate", () => {
-    expect(parseDailyLoanTerms(808.9, "2026-10-06", 12)).toEqual(QALIB_TERMS);
-    expect(parseDailyLoanTerms(800, "2026-10-06", null)).toBeNull();
-    expect(parseDailyLoanTerms(800, null, 9)).toBeNull();
-    expect(parseDailyLoanTerms(0, "2026-10-06", 9)).toBeNull();
-    expect(parseDailyLoanTerms(800, "not a date", 9)).toBeNull();
-    expect(parseDailyLoanTerms(800, "06.10.2026", 0)).not.toBeNull();
+    expect(parseDailyLoanTerms(1000, "2026-09-30", 12)).toEqual(LOAN_TERMS);
+    expect(parseDailyLoanTerms(1000, "2026-09-30", null)).toBeNull();
+    expect(parseDailyLoanTerms(1000, null, 12)).toBeNull();
+    expect(parseDailyLoanTerms(0, "2026-09-30", 12)).toBeNull();
+    expect(parseDailyLoanTerms(1000, "not a date", 12)).toBeNull();
+    expect(parseDailyLoanTerms(1000, "30.09.2026", 0)).not.toBeNull();
   });
 });
 
@@ -148,11 +150,11 @@ function mkAccount(over: Partial<BankAccount> = {}): BankAccount {
     maturityBonusAzn: null,
     maturityDate: null,
     monthlyPaymentAzn: null,
-    name: "QALİB SÜLEYMANOV",
-    netAzn: -200,
-    nextPaymentDate: "2027-01-06",
-    outstandingLoanAzn: 200,
-    paymentSchedule: QALIB_SCHEDULE,
+    name: BORROWER,
+    netAzn: -280,
+    nextPaymentDate: "2026-12-31",
+    outstandingLoanAzn: 280,
+    paymentSchedule: LOAN_SCHEDULE,
     termMonths: null,
     updatedAt: null,
     ...over,
@@ -163,28 +165,28 @@ describe("withDailyLoanInterest", () => {
   it("leaves a legacy loan exactly as the Sheet has it", () => {
     const legacy = mkAccount();
     expect(withDailyLoanInterest(legacy, TODAY)).toBe(legacy);
-    expect(loanPrincipalOf(legacy)).toBe(200);
+    expect(loanPrincipalOf(legacy)).toBe(280);
   });
 
   it("swaps in the derived balance, installment and schedule for a daily loan", () => {
-    const acc = withDailyLoanInterest(mkAccount({ loanTerms: QALIB_TERMS }), TODAY);
-    expect(acc.outstandingLoanAzn).toBe(195.57);
-    expect(acc.netAzn).toBe(-195.57);
-    expect(acc.monthlyPaymentAzn).toBe(197.89);
-    expect(acc.nextPaymentDate).toBe("2027-01-06");
-    expect(acc.paymentSchedule[3].amountAzn).toBe(197.89);
-    expect(loanPrincipalOf(acc)).toBe(195.51);
+    const acc = withDailyLoanInterest(mkAccount({ loanTerms: LOAN_TERMS }), TODAY);
+    expect(acc.outstandingLoanAzn).toBe(265.86);
+    expect(acc.netAzn).toBe(-265.86);
+    expect(acc.monthlyPaymentAzn).toBe(268.48);
+    expect(acc.nextPaymentDate).toBe("2026-12-31");
+    expect(acc.paymentSchedule[3].amountAzn).toBe(268.48);
+    expect(loanPrincipalOf(acc)).toBe(265.77);
   });
 });
 
 describe("money flow with a daily loan", () => {
   it("names the borrower when the principal-only snapshot drops by a payment's principal part", () => {
-    const acc = withDailyLoanInterest(mkAccount({ loanTerms: QALIB_TERMS }), TODAY);
+    const acc = withDailyLoanInterest(mkAccount({ loanTerms: LOAN_TERMS }), TODAY);
     const events = buildMoneyFlow({
       today: TODAY,
       snapshots: [
-        { date: "2026-11-29", depositsAzn: 0, loansAzn: 491.47 },
-        { date: "2026-11-30", depositsAzn: 0, loansAzn: 195.51 },
+        { date: "2026-11-29", depositsAzn: 0, loansAzn: 560.79 },
+        { date: "2026-11-30", depositsAzn: 0, loansAzn: 265.77 },
       ],
       live: null,
       accounts: [acc],
@@ -195,6 +197,6 @@ describe("money flow with a daily loan", () => {
       assets: [],
     });
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ amountAzn: 295.96, person: "QALİB SÜLEYMANOV" });
+    expect(events[0]).toMatchObject({ amountAzn: 295.02, person: BORROWER });
   });
 });

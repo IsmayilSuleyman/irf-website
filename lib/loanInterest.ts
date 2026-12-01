@@ -5,8 +5,8 @@ import { parseSheetDateMs } from "@/lib/sheetDates";
 // on the REMAINING PRINCIPAL, so paying early shrinks the interest.
 //
 // Before this, a loan's interest was baked into the Sheet's installment
-// amounts the day the schedule was written: an 800 ₼ loan became
-// 3 × 275,04 ₼ and stayed 825,12 ₼ no matter when the money came back.
+// amounts the day the schedule was written, and the total stayed the same
+// no matter when the money came back.
 // Now a Sheet row opts in by filling three cells (principal, start date,
 // annual rate) and everything else is derived here from the schedule's
 // PAID rows, which record the real payment day and amount:
