@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { requireFamilyUser } from "@/lib/auth-guard";
+import { isOwnerEmail } from "@/lib/fundSettings";
 import { Logo } from "@/components/Logo";
 import { IsmayilBankLogo } from "@/components/IsmayilBankLogo";
 
@@ -29,7 +30,9 @@ function PortalOption({
 }
 
 export default async function PortalPage() {
-  await requireFamilyUser();
+  const user = await requireFamilyUser();
+  // İsmayıl's own tools hang off the portal too (the page itself re-checks).
+  const isOwner = isOwnerEmail(user.email);
 
   return (
     <main className="min-h-screen overflow-hidden px-3 py-3 sm:px-4 sm:py-4">
@@ -66,6 +69,16 @@ export default async function PortalPage() {
               logo={<IsmayilBankLogo size={34} />}
             />
           </div>
+
+          {isOwner ? (
+            <Link
+              href="/studio"
+              className="mt-5 inline-flex items-center gap-2 rounded-full border border-black/10 bg-white/70 px-4 py-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-black/55 backdrop-blur-xl transition hover:-translate-y-0.5 hover:border-brand-green/40 hover:text-brand-green dark:border-white/15 dark:bg-white/10 dark:text-white/60 dark:hover:text-emerald-400"
+            >
+              Reklam studiyası
+              <span aria-hidden>→</span>
+            </Link>
+          ) : null}
         </div>
       </section>
     </main>

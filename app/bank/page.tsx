@@ -28,6 +28,7 @@ import {
 } from "@/lib/personalAssets";
 import { loadBankWideData } from "@/lib/bankWideData";
 import { getFounderMode } from "@/lib/founderMode";
+import { isOwnerEmail } from "@/lib/fundSettings";
 import { isSameHolder } from "@/lib/bankFounder";
 import { FUND_PRINCIPAL_NAME } from "@/lib/holdings";
 import { FounderHero } from "@/components/FounderHero";
@@ -917,6 +918,19 @@ export default async function BankPage({
                   İdarəetmə
                 </h2>
                 <span className="h-px flex-1 bg-black/10 dark:bg-white/10" />
+                {/* The studio is gated on the owner e-mail, not on the
+                    admin RPC — show its door by the same test. On phones
+                    this is the way in: the header's portal button is
+                    desktop-only. */}
+                {isOwnerEmail(user.email) ? (
+                  <Link
+                    href="/studio"
+                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-black/10 bg-white/80 px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/55 transition hover:border-bank-blue/30 hover:text-bank-blue dark:border-white/15 dark:bg-white/10 dark:text-white/60 dark:hover:text-blue-400"
+                  >
+                    Reklam studiyası
+                    <span aria-hidden>→</span>
+                  </Link>
+                ) : null}
               </div>
               <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <FounderModeCard initialOn={founderMode} />
