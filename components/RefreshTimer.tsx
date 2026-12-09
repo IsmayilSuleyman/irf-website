@@ -9,12 +9,12 @@ import { currentUsSession } from "@/lib/marketHours";
 // AND against when the figures actually move:
 //   - Regular session: 15s, with the sheet-tag revalidation (GOOGLEFINANCE
 //     is live, one batchGet per refresh = one quota read).
-//   - Pre/post: 30s, WITHOUT the sheet action — the sheet is frozen but the
-//     extended fold moves live, so the refresh only re-renders against the
-//     60s Yahoo quote cache. Zero Google reads.
-//   - Overnight/weekend: 120s, also without the sheet action — the fold is
-//     pinned to the after-market close; the slow tick still catches admin
-//     edits and the daily NAV row.
+//   - Pre/post and the 23/5 night session: 30s, WITHOUT the sheet action —
+//     the sheet is frozen but the extended fold moves live, so the refresh
+//     only re-renders against the 60s Yahoo quote cache. Zero Google reads.
+//   - Closed (the 20:00–21:00 pause, weekends, holidays): 120s, also
+//     without the sheet action — the fold is pinned to the after-market
+//     close; the slow tick still catches admin edits and the daily NAV row.
 // Hidden tabs don't tick at all.
 const INTERVALS = { open: 15_000, ext: 30_000, closed: 120_000 } as const;
 
@@ -23,7 +23,7 @@ type Cadence = keyof typeof INTERVALS;
 function cadenceNow(): Cadence {
   const s = currentUsSession();
   if (s === null) return "open";
-  return s === "overnight" ? "closed" : "ext";
+  return s === "closed" ? "closed" : "ext";
 }
 
 export function RefreshTimer() {

@@ -65,12 +65,13 @@ export async function GET(req: Request) {
     a: r2(bookByName.get(h.name.trim().toLocaleLowerCase("az-AZ")) ?? 0),
   }));
 
-  // Session % for the hover charts: pre/post/regular only — overnight is
-  // frozen at the after-market close and never records. Best-effort: a
-  // failure here must not fail the fund snapshot below.
+  // Session % for the hover charts: every live session (pre, regular,
+  // post, the night session) — the closed state is frozen at the
+  // after-market close and never records. Best-effort: a failure here must
+  // not fail the fund snapshot below.
   const sessionMode = delta?.mode ?? (delta ? "regular" : null);
   const sessionWrite =
-    delta && sessionMode !== "overnight"
+    delta && sessionMode !== "closed"
       ? supabase
           .rpc("record_session_minute", {
             p_secret: bearer,

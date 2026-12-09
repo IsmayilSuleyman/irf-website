@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { currentUsSession, nextUsMarketTransition } from "@/lib/marketHours";
+import {
+  usClosedReason,
+  usCountdown,
+  type ExtendedMode,
+  type UsClosedReason,
+} from "@/lib/marketHours";
 import { RefreshTimer } from "@/components/RefreshTimer";
 import { SessionHistoryChart } from "@/components/SessionHistoryChartLazy";
 import { latestSessionTail, type SessionHistoryPoint } from "@/lib/sessionHistory";
@@ -19,6 +24,28 @@ function formatRemaining(ms: number): string {
 
 const REGULAR_GREEN = "#16a34a";
 const REGULAR_RED = "#dc2626";
+
+// "Bağlıdır" alone would sit next to visibly moving numbers — the chip
+// names the session that's actually driving them, or, while nothing
+// trades at all (23/5: the 20:00–21:00 pause, weekends, holidays), why.
+const SESSION_NAME: Record<Exclude<ExtendedMode, "closed">, string> = {
+  pre: "Premarket",
+  post: "After-market",
+  overnight: "Gecə seansı",
+};
+const CLOSED_REASON: Record<UsClosedReason, string> = {
+  pause: "Fasilə",
+  weekend: "Həftə sonu",
+  holiday: "Bayram",
+};
+// What the countdown runs to: the regular close, the regular open, or —
+// while nothing trades — the next night session's start, when prices move
+// again.
+const TARGET_VERB = {
+  close: "Bağlanmağa",
+  open: "Açılmağa",
+  night: "Gecə seansına",
+} as const;
 
 export function MarketCountdown({
   history,
@@ -49,17 +76,16 @@ export function MarketCountdown({
   // Render nothing until computed on the client (avoids a hydration mismatch).
   if (!now) return null;
 
-  const { open: marketOpen, at } = nextUsMarketTransition(now);
+  const { session, target, at } = usCountdown(now);
+  const marketOpen = target === "close";
   const remaining = at.getTime() - now.getTime();
-  // "Bağlıdır" alone would sit next to visibly moving numbers — name the
-  // extended session that's actually driving them.
-  const session = marketOpen ? null : currentUsSession(now);
-  const closedLabel =
-    session === "pre"
-      ? "ABŞ bazarları bağlıdır · Premarket"
-      : session === "post"
-        ? "ABŞ bazarları bağlıdır · After-market"
-        : "ABŞ bazarları bağlıdır · Gecə seansı";
+  const sessionName =
+    session === null
+      ? null
+      : session === "closed"
+        ? CLOSED_REASON[usClosedReason(now) ?? "pause"]
+        : SESSION_NAME[session];
+  const closedLabel = `ABŞ bazarları bağlıdır · ${sessionName}`;
   const hasHistory = history != null;
   // Daily = the newest contiguous session (8h window fits the 6.5h regular
   // session); weekly = every recorded intraday point of the last 7 days,
@@ -87,9 +113,7 @@ export function MarketCountdown({
       <span className="text-black/20 dark:text-white/30">·</span>
       <span className="text-black/45 dark:text-white/50">
         {!compact && (
-          <span className="hidden sm:inline">
-            {marketOpen ? "Bağlanmağa" : "Açılmağa"}{" "}
-          </span>
+          <span className="hidden sm:inline">{TARGET_VERB[target]} </span>
         )}
         <span className="num tabular-nums text-black/70 dark:text-white/75">
           {formatRemaining(remaining)}

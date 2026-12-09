@@ -5,7 +5,7 @@ import { formatAzn, formatGroupedTrim } from "@/lib/portfolio";
 import { Masked } from "@/components/Masked";
 import { EXTENDED_META } from "@/components/extendedHoursMeta";
 import { SessionHistoryChart } from "@/components/SessionHistoryChartLazy";
-import type { SessionHistoryPoint } from "@/lib/sessionHistory";
+import type { SessionHistoryPoint, SessionMode } from "@/lib/sessionHistory";
 import type { ExtendedPortfolio } from "@/lib/extendedPortfolio";
 
 /**
@@ -31,8 +31,8 @@ const SCOPE_VALUE_LABEL: Record<"fund" | "personal", string> = {
 };
 
 // Baku wall-clock of an epoch instant — fixed UTC+4, manual math (no Intl
-// in client renders, the hydration rule). Overnight and weekend folds can
-// be hours old; the popover says exactly how old.
+// in client renders, the hydration rule). Closed-market folds (weekends,
+// holidays) can be hours old; the popover says exactly how old.
 function bakuClock(ms: number): string {
   const d = new Date(ms + 4 * 3_600_000);
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -40,10 +40,11 @@ function bakuClock(ms: number): string {
 }
 
 // Chart line follows the DATA's session (post data stays purple even when
-// hovered from the Gecə badge).
-const LINE_COLOR: Record<"pre" | "post" | "regular", string> = {
+// hovered from the closed-market badge).
+const LINE_COLOR: Record<SessionMode, string> = {
   pre: "#f59e0b",
   post: "#a855f7",
+  overnight: "#3b82f6",
   regular: "#16a34a",
 };
 
@@ -111,9 +112,9 @@ export function ExtendedHoursBadge({
     ? "text-brand-green dark:text-emerald-400"
     : "text-brand-red dark:text-red-400";
 
-  // Overnight shows the last after-market session's curve — say so.
+  // A closed market shows the last after-market session's curve — say so.
   const chartTitle =
-    data.mode === "overnight"
+    data.mode === "closed"
       ? "Son after-market seansının hərəkəti"
       : `${meta.label} — seansın hərəkəti`;
   const lineColor = LINE_COLOR[history[history.length - 1]?.mode ?? "post"];

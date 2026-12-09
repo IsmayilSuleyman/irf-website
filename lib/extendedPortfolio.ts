@@ -20,15 +20,24 @@ import {
   toYahooSymbol,
   type ExtendedQuote,
 } from "@/lib/yahoo";
+import {
+  batchMajorityState,
+  nightPrintOf,
+  sessionPrintOf,
+  type SessionPrint,
+} from "@/lib/sessionPricing";
 
-// Portfolio revalued at Yahoo's pre/after-market prices — the dashboard
-// badge AND the 24/7 fold into the headline figures. Three windows:
+// Portfolio revalued at Yahoo's extended-hours prices — the dashboard
+// badge AND the 24/7 fold into the headline figures. Four windows (23/5):
 //   pre       — the pre-market session is running (04:00–09:30 ET);
 //   post      — the after-market session is running (16:00–20:00 ET);
-//   overnight — everything in between (20:00–04:00 ET, weekends and market
+//   overnight — the night session is running (21:00–04:00 ET): positions
+//               that traded tonight at their night print, the rest at
+//               the after-market close they still stand at;
+//   closed    — nothing trades (the 20:00–21:00 pause, weekends, market
 //               holidays): the last extended print is the after-market
-//               close, so the fold carries that move until pre-market
-//               takes over.
+//               close, so the fold carries that move until the next
+//               session takes over.
 // During regular trading hours getRegularPortfolio supplies the same kind
 // of delta from live regular prices instead (the Sheet's GOOGLEFINANCE
 // runs ~15-20 min behind). The session clock lives in lib/marketHours
@@ -54,7 +63,8 @@ export type ExtendedPortfolio = {
   changePct: number;
   /** AZN difference of the whole stock portfolio at extended prices. */
   deltaAzn: number;
-  /** How many holdings actually had an extended-hours price. */
+  /** How many holdings actually printed in this window (overnight: traded
+   *  tonight — the rest ride their after-market close). */
   coveredCount: number;
   totalCount: number;
   /** Newest print time among the quotes used (epoch ms) — the honest
@@ -77,14 +87,18 @@ export type ExtendedPortfolio = {
  * are carried at their sheet price, so they dilute the percentage instead
  * of vanishing from the base. `expected` comes from the wall clock; for
  * pre/post the quotes' majority market state must agree (guards a stale
- * cache at session boundaries). Overnight there is no live session to
- * agree with — the after-market close fields simply persist in the quotes
- * — so no state check applies. Exported for tests.
+ * cache at session boundaries). The night session is confirmed by its own
+ * prints instead: no position traded tonight → null (the caller falls
+ * back to "closed"), and positions that didn't trade tonight ride their
+ * after-market close. "closed" has no live session to agree with — the
+ * after-market close fields simply persist in the quotes — so no check
+ * applies. Exported for tests.
  */
 export function computeExtendedPortfolio(
   holdings: Holding[],
   quotes: ExtendedQuote[],
   expected: ExtendedMode,
+  now = new Date(),
 ): ExtendedPortfolio | null {
   const stocks = holdings.filter(
     (h) => !h.isCash && h.sharesHeld > 0 && isTickerSymbol(h.symbol),
@@ -93,22 +107,19 @@ export function computeExtendedPortfolio(
 
   const bySymbol = new Map(quotes.map((q) => [q.symbol, q]));
 
-  if (expected !== "overnight") {
-    let preCount = 0;
-    let postCount = 0;
-    for (const q of quotes) {
-      if (q.marketState === "PRE") preCount += 1;
-      else if (q.marketState === "POST") postCount += 1;
-    }
-    const half = Math.max(1, Math.ceil(quotes.length / 2));
-    const majority: "pre" | "post" | null =
-      preCount >= half ? "pre" : postCount >= half ? "post" : null;
-    if (majority !== expected) return null;
+  if (
+    (expected === "pre" || expected === "post") &&
+    batchMajorityState(quotes) !== expected
+  ) {
+    return null;
   }
 
-  // Overnight the freshest extended print is the after-market close.
-  const useField = expected === "pre" ? "preMarketPrice" : "postMarketPrice";
-  const timeField = expected === "pre" ? "preMarketTimeMs" : "postMarketTimeMs";
+  // The window's own print per holding (overnight: tonight's trade) and,
+  // overnight only, the after-market close a quiet holding still stands at.
+  const ownPrint = (q: ExtendedQuote): SessionPrint | null =>
+    expected === "overnight" ? nightPrintOf(q, now) : sessionPrintOf(q, expected, now);
+  const carriedPrint = (q: ExtendedQuote): SessionPrint | null =>
+    expected === "overnight" ? sessionPrintOf(q, "post", now) : null;
 
   // Two bases, deliberately different: the ₼ delta measures against the
   // SHEET price so sheet + delta is a real valuation, while the displayed
@@ -126,7 +137,8 @@ export function computeExtendedPortfolio(
     const q = bySymbol.get(toYahooSymbol(h.symbol));
     const base = h.priceUsd;
     if (!Number.isFinite(base) || base <= 0) continue;
-    const ext = q?.[useField];
+    const own = q ? ownPrint(q) : null;
+    const ext = (own ?? (q ? carriedPrint(q) : null))?.price ?? null;
     const pctBase =
       q?.regularMarketPrice != null && q.regularMarketPrice > 0
         ? q.regularMarketPrice
@@ -135,10 +147,12 @@ export function computeExtendedPortfolio(
     valueExt += h.sharesHeld * (ext ?? base);
     pctBaseSum += h.sharesHeld * pctBase;
     pctExtSum += h.sharesHeld * (ext ?? pctBase);
-    if (ext != null) {
+    if (own) {
       coveredCount += 1;
-      const t = q?.[timeField];
+      const t = own.timeMs;
       if (t != null && (asOfMs == null || t > asOfMs)) asOfMs = t;
+    }
+    if (ext != null) {
       perSymbol[h.symbol.trim().toUpperCase()] = {
         priceUsd: ext,
         changePct: ext / pctBase - 1,
@@ -173,11 +187,11 @@ const getCachedQuotes = unstable_cache(
 
 /**
  * Record one minute's snapshot of a live session's % move (pre/post/
- * regular) from a dashboard render — a backstop for any minute the
- * minutely cron (/api/record-minute → record_session_minute) missed.
- * Overnight never records — the value is frozen at the after-market
- * close. The RPC buckets to the minute and first-write-wins, so
- * concurrent renders can't duplicate. Best-effort by design.
+ * overnight/regular) from a dashboard render — a backstop for any minute
+ * the minutely cron (/api/record-minute → record_session_minute) missed.
+ * The closed state never records — the value is frozen at the
+ * after-market close. The RPC buckets to the minute and first-write-wins,
+ * so concurrent renders can't duplicate. Best-effort by design.
  */
 export async function recordSessionSnapshot(
   supabase: SupabaseClient,
@@ -226,18 +240,27 @@ async function fetchSessionHistory(
   }));
 }
 
+/** The recorded session a badge in `mode` charts: its own, except the
+ *  closed state, which shows the most recent after-market session (its
+ *  close is exactly what the closed badge shows). */
+export function historyModeFor(mode: ExtendedMode): Exclude<SessionMode, "regular"> {
+  return mode === "closed" ? "post" : mode;
+}
+
 /**
- * Points for the badge's hover graph. During pre/post: that session's own
- * points. Overnight: the most recent after-market session (its close is
- * exactly what the overnight badge shows). Only the latest contiguous
- * session tail — yesterday's session never mixes into today's chart.
+ * Points for the badge's hover graph (see historyModeFor). Only the latest
+ * contiguous session tail — yesterday's session never mixes into today's
+ * chart.
  */
 export async function getExtendedHistory(
   supabase: SupabaseClient,
   mode: ExtendedMode,
 ): Promise<SessionHistoryPoint[]> {
-  const target = mode === "pre" ? "pre" : "post";
-  return latestSessionTail(await fetchSessionHistory(supabase, target, 72));
+  const target = historyModeFor(mode);
+  return latestSessionTail(
+    await fetchSessionHistory(supabase, target, 72),
+    target === "overnight" ? 8 : 6,
+  );
 }
 
 /**
@@ -389,24 +412,47 @@ let lastGoodExtended: { portfolio: ExtendedPortfolio; atMs: number } | null =
   null;
 
 /** How stale a saved extended fold may be served: the cap keys off the
- *  SAVED fold's mode (an overnight fold is frozen at the after-market
- *  close, so the long cap applies to it wherever it is served); the mode
- *  match accepts the windows' natural neighbors — a pre window rides an
- *  overnight fold (the 04:00 fallback saves as "overnight"), and an
- *  overnight window rides a just-ended post fold (numerically the same
- *  close). Without these, one Yahoo timeout at a session boundary would
- *  blank six headline surfaces at once. */
+ *  SAVED fold's mode (a closed fold is frozen at the after-market close,
+ *  so the long cap applies to it wherever it is served); the mode match
+ *  accepts the windows' natural neighbors — a pre window rides the night
+ *  session that just ended or its closed fallback (the 04:00 boundary), a
+ *  night window rides the closed fold it starts from, and the closed
+ *  state rides a just-ended post fold (numerically the same close).
+ *  Without these, one Yahoo timeout at a session boundary would blank six
+ *  headline surfaces at once. */
 function lastGoodExtendedFresh(expected: ExtendedMode): ExtendedPortfolio | null {
   if (!lastGoodExtended) return null;
   const saved = lastGoodExtended.portfolio;
   const modeOk =
     saved.mode === expected ||
-    (expected === "pre" && saved.mode === "overnight") ||
-    (expected === "overnight" && saved.mode === "post");
+    (expected === "pre" && (saved.mode === "overnight" || saved.mode === "closed")) ||
+    (expected === "overnight" && saved.mode === "closed") ||
+    (expected === "closed" && saved.mode === "post");
   if (!modeOk) return null;
   const age = Date.now() - lastGoodExtended.atMs;
-  const cap = saved.mode === "overnight" ? 3 * 24 * 3_600_000 : 10 * 60_000;
+  const cap = saved.mode === "closed" ? 3 * 24 * 3_600_000 : 10 * 60_000;
   return age < cap ? saved : null;
+}
+
+/**
+ * The fold a window falls back to when its own prints aren't there: a pre
+ * window whose quotes haven't flipped yet (04:00 boundary) rides the night
+ * session that just ended; anything else holds the after-market close.
+ * Null for "closed" itself — there is nothing quieter to fall back to.
+ * Exported for tests.
+ */
+export function quietFold(
+  holdings: Holding[],
+  quotes: ExtendedQuote[],
+  expected: ExtendedMode,
+  now = new Date(),
+): ExtendedPortfolio | null {
+  if (expected === "closed") return null;
+  return (
+    (expected === "pre"
+      ? computeExtendedPortfolio(holdings, quotes, "overnight", now)
+      : null) ?? computeExtendedPortfolio(holdings, quotes, "closed", now)
+  );
 }
 
 export type LiveFundDelta = {
@@ -454,9 +500,7 @@ export async function getLiveFundDeltaFast(
       // quotes aren't printing rides the persisted after-market close.
       const ext =
         computeExtendedPortfolio(holdings, quotes, expected) ??
-        (expected !== "overnight"
-          ? computeExtendedPortfolio(holdings, quotes, "overnight")
-          : null);
+        quietFold(holdings, quotes, expected);
       return ext
         ? {
             deltaAzn: ext.deltaAzn,
@@ -500,9 +544,11 @@ export async function getLiveFundDelta(
  * hours (when getRegularPortfolio takes over). Resilient by design:
  *   1. a stale cached batch failing the pre/post majority guard retries
  *      once with an uncached fetch (first render after an idle gap);
- *   2. a pre-market window whose quotes still say CLOSED (04:00 boundary)
- *      falls back to the overnight computation — the persisted after-market
- *      close — instead of returning nothing;
+ *   2. a window whose own prints aren't there falls back (quietFold): a
+ *      pre-market whose quotes haven't flipped yet (04:00 boundary) rides
+ *      the night session that just ended, and a night session nobody has
+ *      traded in yet holds the after-market close — instead of returning
+ *      nothing;
  *   3. errors and residual nulls serve the last good same-mode result for
  *      a bounded window, so the headline never flickers by the delta.
  */
@@ -521,18 +567,17 @@ export async function getExtendedPortfolio(
     const quotes = await withTimeout(getCachedQuotes(symbols), 4000);
     let result = computeExtendedPortfolio(holdings, quotes, expected);
 
-    if (!result && expected !== "overnight") {
+    if (!result && (expected === "pre" || expected === "post")) {
       // The window is claimed but the batch disagrees. When NO quote shows
       // a live extended state, the session simply isn't printing (04:00
       // boundary, or a half-day whose after-hours already ended) — the
-      // after-market close is the freshest extended print, and skipping
-      // the uncached retry keeps quiet windows from paying an extra Yahoo
-      // call every render.
+      // freshest extended print stands, and skipping the uncached retry
+      // keeps quiet windows from paying an extra Yahoo call every render.
       const anyLive = quotes.some(
         (q) => q.marketState === "PRE" || q.marketState === "POST",
       );
       if (!anyLive) {
-        result = computeExtendedPortfolio(holdings, quotes, "overnight");
+        result = quietFold(holdings, quotes, expected);
       }
       if (!result) {
         // Mixed/stale states (SWR after an idle gap): one uncached retry
@@ -544,11 +589,15 @@ export async function getExtendedPortfolio(
           );
           result =
             computeExtendedPortfolio(holdings, fresh, expected) ??
-            computeExtendedPortfolio(holdings, fresh, "overnight");
+            quietFold(holdings, fresh, expected);
         } catch {
           // fall through to lastGood below
         }
       }
+    } else if (!result && expected === "overnight") {
+      // Nothing in the book has traded tonight yet (or Yahoo sends no
+      // night prints): the after-market close holds, as it did pre-23/5.
+      result = quietFold(holdings, quotes, expected);
     }
 
     if (result) {

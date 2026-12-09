@@ -2,11 +2,13 @@ import { formatGrouped } from "@/lib/portfolio";
 import { Masked } from "@/components/Masked";
 import type { ExtendedMode } from "@/lib/marketHours";
 
-// The extra sentence's session name when an extended move is folded in.
+// The extra sentence's session name when an extended move is folded in
+// (a closed market carries the last after-market session's move).
 const SESSION_GENITIVE: Record<ExtendedMode, string> = {
   pre: "premarket seansının",
   post: "after-market seansının",
   overnight: "gecə seansının",
+  closed: "son after-market seansının",
 };
 
 // Günün icmalı — the fund view's auto-written daily digest, following
