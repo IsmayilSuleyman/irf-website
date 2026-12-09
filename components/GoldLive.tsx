@@ -15,7 +15,8 @@ import type { ExtendedMode } from "@/lib/marketHours";
 import { formatAzn, formatUsd, NBSP } from "@/lib/portfolio";
 
 // The Qızılım card's ticking figures. One provider polls /api/gold-live
-// (every second while GLDM trades, every 30s overnight) and every offer
+// (every second while GLDM can trade, every 30s while the US market is
+// closed) and every offer
 // on the card rescales from it: base offer × GLDM now ÷ GLDM anchor.
 // Server render and first client render use the same GLDM price, so
 // hydration matches; a failed poll keeps the last price.
@@ -156,10 +157,11 @@ export function LiveOfferTotal({
   return <Masked mask="•••• ₼">{formatAzn(total)}</Masked>;
 }
 
-/** A pulsing dot while GLDM is actually trading (pre, regular, post). */
+/** A pulsing dot while GLDM is actually trading (pre, regular, post, and
+ *  the night session once GLDM has printed in it). */
 export function GoldLiveDot() {
   const live = useContext(GoldLiveContext);
-  if (!live || live.priceUsd == null || live.mode === "overnight") return null;
+  if (!live || live.priceUsd == null || live.mode === "closed") return null;
   return (
     <span
       className="relative inline-flex h-1.5 w-1.5"

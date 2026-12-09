@@ -1,7 +1,19 @@
 import { describe, expect, it } from "vitest";
-import { computeExtendedPortfolio } from "@/lib/extendedPortfolio";
+import {
+  computeExtendedPortfolio,
+  historyModeFor,
+  quietFold,
+} from "@/lib/extendedPortfolio";
 import { USD_TO_AZN } from "@/lib/sheets";
 import { mkHolding, mkQuote } from "./fixtures";
+
+// December: New York is UTC-5. Monday 2026-12-07's close and after-market,
+// then the night session running into Tuesday.
+const MON_CLOSE = Date.parse("2026-12-07T21:00:00Z"); // Mon 16:00 EST
+const MON_AFTER = Date.parse("2026-12-08T00:59:00Z"); // Mon 19:59 EST
+const MON_NIGHT = Date.parse("2026-12-08T04:00:00Z"); // Mon 23:00 EST
+const nightNow = new Date("2026-12-08T07:00:00Z"); // Tue 02:00 EST
+const preNow = new Date("2026-12-08T09:02:00Z"); // Tue 04:02 EST
 
 describe("computeExtendedPortfolio", () => {
   it("measures the delta against the SHEET price, so sheet + delta ≡ shares × ext", () => {
@@ -42,7 +54,7 @@ describe("computeExtendedPortfolio", () => {
     expect(computeExtendedPortfolio(holdings, quotes, "pre")).toBeNull();
   });
 
-  it("overnight needs no state agreement — the after-market close persists", () => {
+  it("closed needs no state agreement — the after-market close persists", () => {
     const holdings = [mkHolding({ symbol: "NVDA", sharesHeld: 5 })];
     const quotes = [
       mkQuote({
@@ -53,9 +65,9 @@ describe("computeExtendedPortfolio", () => {
         postMarketTimeMs: 1_700_000_000_000,
       }),
     ];
-    const r = computeExtendedPortfolio(holdings, quotes, "overnight");
+    const r = computeExtendedPortfolio(holdings, quotes, "closed");
     expect(r).not.toBeNull();
-    expect(r!.mode).toBe("overnight");
+    expect(r!.mode).toBe("closed");
     expect(r!.deltaAzn).toBeCloseTo(5 * 2 * USD_TO_AZN, 10);
     expect(r!.asOfMs).toBe(1_700_000_000_000);
   });
@@ -73,7 +85,7 @@ describe("computeExtendedPortfolio", () => {
       }),
       mkQuote({ symbol: "BBB", marketState: "CLOSED" }),
     ];
-    const r = computeExtendedPortfolio(holdings, quotes, "overnight");
+    const r = computeExtendedPortfolio(holdings, quotes, "closed");
     expect(r).not.toBeNull();
     expect(r!.coveredCount).toBe(1);
     expect(r!.totalCount).toBe(2);
@@ -85,7 +97,7 @@ describe("computeExtendedPortfolio", () => {
   it("returns null when no position has an extended print", () => {
     const holdings = [mkHolding({ symbol: "AAA", sharesHeld: 1 })];
     const quotes = [mkQuote({ symbol: "AAA", marketState: "CLOSED" })];
-    expect(computeExtendedPortfolio(holdings, quotes, "overnight")).toBeNull();
+    expect(computeExtendedPortfolio(holdings, quotes, "closed")).toBeNull();
   });
 
   it("skips cash and zero-share rows entirely", () => {
@@ -97,9 +109,85 @@ describe("computeExtendedPortfolio", () => {
     const quotes = [
       mkQuote({ symbol: "BBB", marketState: "CLOSED", postMarketPrice: 51 }),
     ];
-    const r = computeExtendedPortfolio(holdings, quotes, "overnight");
+    const r = computeExtendedPortfolio(holdings, quotes, "closed");
     expect(r).not.toBeNull();
     expect(r!.totalCount).toBe(1);
     expect(r!.deltaAzn).toBeCloseTo(2 * 1 * USD_TO_AZN, 10);
+  });
+});
+
+describe("computeExtendedPortfolio — the night session", () => {
+  const holdings = [
+    mkHolding({ symbol: "AAA", priceUsd: 100, sharesHeld: 1 }),
+    mkHolding({ symbol: "BBB", priceUsd: 100, sharesHeld: 1 }),
+  ];
+  const afterMarket = (symbol: string, post: number) =>
+    mkQuote({
+      symbol,
+      marketState: "CLOSED",
+      regularMarketPrice: 100,
+      regularMarketTimeMs: MON_CLOSE,
+      postMarketPrice: post,
+      postMarketTimeMs: MON_AFTER,
+    });
+
+  it("prices traded positions at tonight's print and quiet ones at their after-market close", () => {
+    const quotes = [
+      { ...afterMarket("AAA", 102), overnightPrice: 106, overnightTimeMs: MON_NIGHT },
+      afterMarket("BBB", 98),
+    ];
+    const r = computeExtendedPortfolio(holdings, quotes, "overnight", nightNow);
+    expect(r).not.toBeNull();
+    expect(r!.mode).toBe("overnight");
+    // Only AAA traded tonight; BBB still counts at its 98 close.
+    expect(r!.coveredCount).toBe(1);
+    expect(r!.asOfMs).toBe(MON_NIGHT);
+    expect(r!.perSymbol.AAA.priceUsd).toBe(106);
+    expect(r!.perSymbol.BBB.priceUsd).toBe(98);
+    expect(r!.deltaAzn).toBeCloseTo((6 - 2) * USD_TO_AZN, 10);
+    expect(r!.changePct).toBeCloseTo((106 + 98) / 200 - 1, 10);
+  });
+
+  it("is null until something in the book trades tonight", () => {
+    const quotes = [afterMarket("AAA", 102), afterMarket("BBB", 98)];
+    expect(computeExtendedPortfolio(holdings, quotes, "overnight", nightNow)).toBeNull();
+  });
+});
+
+describe("quietFold", () => {
+  const holdings = [mkHolding({ symbol: "AAA", priceUsd: 100, sharesHeld: 1 })];
+  const quiet = mkQuote({
+    symbol: "AAA",
+    marketState: "CLOSED",
+    regularMarketPrice: 100,
+    regularMarketTimeMs: MON_CLOSE,
+    postMarketPrice: 102,
+    postMarketTimeMs: MON_AFTER,
+  });
+  const traded = { ...quiet, overnightPrice: 105, overnightTimeMs: MON_NIGHT };
+
+  it("lets a pre window that hasn't flipped ride the night that just ended", () => {
+    expect(quietFold(holdings, [traded], "pre", preNow)?.mode).toBe("overnight");
+    expect(quietFold(holdings, [quiet], "pre", preNow)?.mode).toBe("closed");
+  });
+
+  it("holds the after-market close for a quiet night or post window", () => {
+    const night = quietFold(holdings, [quiet], "overnight", nightNow);
+    expect(night?.mode).toBe("closed");
+    expect(night?.perSymbol.AAA.priceUsd).toBe(102);
+    expect(quietFold(holdings, [quiet], "post", nightNow)?.mode).toBe("closed");
+  });
+
+  it("has nothing quieter than closed", () => {
+    expect(quietFold(holdings, [quiet], "closed", nightNow)).toBeNull();
+  });
+});
+
+describe("historyModeFor", () => {
+  it("charts each live session's own points; closed shows the last after-market", () => {
+    expect(historyModeFor("pre")).toBe("pre");
+    expect(historyModeFor("post")).toBe("post");
+    expect(historyModeFor("overnight")).toBe("overnight");
+    expect(historyModeFor("closed")).toBe("post");
   });
 });

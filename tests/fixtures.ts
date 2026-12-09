@@ -34,12 +34,16 @@ export function mkQuote(
     marketState: null,
     regularMarketPrice: null,
     regularMarketPreviousClose: null,
+    regularMarketTimeMs: null,
     preMarketPrice: null,
     preMarketChangePercent: null,
     postMarketPrice: null,
     postMarketChangePercent: null,
     preMarketTimeMs: null,
     postMarketTimeMs: null,
+    overnightPrice: null,
+    overnightChangePercent: null,
+    overnightTimeMs: null,
     ...partial,
   };
 }

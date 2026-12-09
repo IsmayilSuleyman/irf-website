@@ -13,7 +13,8 @@ import type { ExtendedQuote } from "@/lib/yahoo";
 const at = (iso: string) => new Date(iso);
 const REGULAR = at("2026-12-01T15:00:00Z"); // Tue 10:00 ET
 const PRE = at("2026-12-01T10:00:00Z"); // Tue 05:00 ET
-const OVERNIGHT = at("2026-12-02T03:00:00Z"); // Tue 22:00 ET
+const OVERNIGHT = at("2026-12-02T03:00:00Z"); // Tue 22:00 ET (night session)
+const PAUSE = at("2026-12-02T01:30:00Z"); // Tue 20:30 ET (20:00–21:00 pause)
 const SATURDAY = at("2026-12-05T15:00:00Z");
 
 const quote = (over: Partial<ExtendedQuote>): ExtendedQuote => ({
@@ -21,12 +22,16 @@ const quote = (over: Partial<ExtendedQuote>): ExtendedQuote => ({
   marketState: "REGULAR",
   regularMarketPrice: 71,
   regularMarketPreviousClose: 70,
+  regularMarketTimeMs: null,
   preMarketPrice: null,
   preMarketChangePercent: null,
   postMarketPrice: null,
   postMarketChangePercent: null,
   preMarketTimeMs: null,
   postMarketTimeMs: null,
+  overnightPrice: null,
+  overnightChangePercent: null,
+  overnightTimeMs: null,
   ...over,
 });
 
@@ -48,12 +53,23 @@ describe("goldLiveQuoteOf", () => {
     const q = quote({ marketState: "PRE", preMarketPrice: 71.4 });
     expect(goldLiveQuoteOf(q, PRE)).toEqual({ priceUsd: 71.4, mode: "pre" });
   });
-  it("holds the after-market close overnight", () => {
-    const q = quote({ marketState: "POSTPOST", postMarketPrice: 70.9 });
+  it("reads tonight's print in the night session", () => {
+    const q = quote({
+      marketState: "POSTPOST",
+      postMarketPrice: 70.9,
+      overnightPrice: 71.1,
+      overnightTimeMs: Date.parse("2026-12-02T02:30:00Z"), // Tue 21:30 ET
+    });
     expect(goldLiveQuoteOf(q, OVERNIGHT)).toEqual({
-      priceUsd: 70.9,
+      priceUsd: 71.1,
       mode: "overnight",
     });
+  });
+  it("holds the after-market close until GLDM trades tonight, and while closed", () => {
+    const q = quote({ marketState: "POSTPOST", postMarketPrice: 70.9 });
+    expect(goldLiveQuoteOf(q, OVERNIGHT)).toEqual({ priceUsd: 70.9, mode: "closed" });
+    expect(goldLiveQuoteOf(q, PAUSE)).toEqual({ priceUsd: 70.9, mode: "closed" });
+    expect(goldLiveQuoteOf(q, SATURDAY)).toEqual({ priceUsd: 70.9, mode: "closed" });
   });
   it("falls back to the regular price when the window has no print", () => {
     expect(goldLiveQuoteOf(quote({ marketState: "PRE" }), PRE)).toEqual({
@@ -117,10 +133,11 @@ describe("goldLiveInitOf", () => {
 });
 
 describe("goldPollMs", () => {
-  it("ticks every second while GLDM trades, slowly when it can't", () => {
+  it("ticks every second while GLDM can trade, slowly when it can't", () => {
     expect(goldPollMs(REGULAR)).toBe(1_000);
     expect(goldPollMs(PRE)).toBe(1_000);
-    expect(goldPollMs(OVERNIGHT)).toBe(30_000);
+    expect(goldPollMs(OVERNIGHT)).toBe(1_000);
+    expect(goldPollMs(PAUSE)).toBe(30_000);
     expect(goldPollMs(SATURDAY)).toBe(30_000);
   });
 });

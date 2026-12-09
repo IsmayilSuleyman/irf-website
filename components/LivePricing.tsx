@@ -32,8 +32,9 @@ export function useLivePricing(): LivePricingState | null {
   return useContext(LivePricingContext);
 }
 
-// Poll fast while prices actually move (regular/pre/post), slow while the
-// overnight fold is pinned to the after-market close. Hidden tabs pause.
+// Poll fast while prices actually move (regular/pre/post and the 23/5
+// night session), slow while a closed market's fold is pinned to the
+// after-market close. Hidden tabs pause.
 const POLL_LIVE_MS = 4_000;
 const POLL_FROZEN_MS = 30_000;
 
@@ -80,7 +81,7 @@ export function LivePricingProvider({
       }
       if (cancelled) return;
       const session = currentUsSession();
-      const base = session === "overnight" ? POLL_FROZEN_MS : POLL_LIVE_MS;
+      const base = session === "closed" ? POLL_FROZEN_MS : POLL_LIVE_MS;
       // ±10% jitter so a family of tabs doesn't fire in lockstep.
       const delay = base * (0.9 + Math.random() * 0.2);
       timer = window.setTimeout(poll, delay);

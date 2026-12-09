@@ -14,8 +14,9 @@ import type { DailyClose, ExtendedQuote } from "@/lib/yahoo";
 export const GOLD_LINK_SYMBOL = "GLDM";
 
 export type GoldLiveQuote = {
-  /** GLDM right now: the pre/post print in an extended window, the
-   *  regular-session price otherwise. */
+  /** GLDM right now: the extended-session print (pre, post, night, or the
+   *  after-market close while closed), the regular-session price
+   *  otherwise. */
   priceUsd: number;
   /** The extended window behind priceUsd; null during regular hours. */
   mode: ExtendedMode | null;
@@ -29,7 +30,7 @@ export function goldLiveQuoteOf(
 ): GoldLiveQuote | null {
   if (!q) return null;
   const mode = effectiveSessionMode([q], now);
-  const ext = mode != null ? sessionPriceOf(q, mode) : null;
+  const ext = mode != null ? sessionPriceOf(q, mode, now) : null;
   if (ext != null && ext > 0) return { priceUsd: ext, mode };
   const reg = q.regularMarketPrice;
   return reg != null && reg > 0 ? { priceUsd: reg, mode: null } : null;
@@ -130,9 +131,10 @@ export function goldLiveInitOf(
   };
 }
 
-/** How often the card re-reads GLDM: every second while it trades
- *  (pre/regular/post), every 30s overnight and on weekends when the
+/** How often the card re-reads GLDM: every second while it can trade
+ *  (pre/regular/post and the 23/5 night session), every 30s while the
+ *  market is closed (the 20:00–21:00 pause, weekends, holidays) and the
  *  after-market close just sits there. */
 export function goldPollMs(now = new Date()): number {
-  return currentUsSession(now) === "overnight" ? 30_000 : 1_000;
+  return currentUsSession(now) === "closed" ? 30_000 : 1_000;
 }

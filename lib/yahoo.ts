@@ -2,15 +2,18 @@ import YahooFinance from "yahoo-finance2";
 
 const yahooFinance = new YahooFinance({ suppressNotices: ["yahooSurvey"] });
 
-// Extended-hours (pre/after-market) quotes from Yahoo Finance for the
-// Watchlist symbols. Yahoo has no official API; yahoo-finance2 handles the
-// cookie/crumb dance for the quote endpoint.
+// Extended-hours (pre/after-market and night-session) quotes from Yahoo
+// Finance for the Watchlist symbols. Yahoo has no official API;
+// yahoo-finance2 handles the cookie/crumb dance for the quote endpoint.
 
 export type ExtendedQuote = {
   symbol: string;
   marketState: string | null; // PRE | REGULAR | POST | POSTPOST | CLOSED ...
   regularMarketPrice: number | null;
   regularMarketPreviousClose: number | null;
+  /** Epoch ms of the last regular-session print — outside regular hours,
+   *  the close every extended print is measured from. */
+  regularMarketTimeMs: number | null;
   preMarketPrice: number | null;
   preMarketChangePercent: number | null;
   postMarketPrice: number | null;
@@ -19,6 +22,14 @@ export type ExtendedQuote = {
    *  may be hours old on a weekend. Null when Yahoo omits it. */
   preMarketTimeMs: number | null;
   postMarketTimeMs: number | null;
+  /** The night-session print (23/5: 21:00–04:00 ET), from Yahoo's
+   *  extendedMarket* fields — absent outside the night session when last
+   *  probed. Null whenever Yahoo omits them, in which case the night
+   *  session simply holds the after-market close. sessionPricing.
+   *  nightPrintOf decides whether a print belongs to the current night. */
+  overnightPrice: number | null;
+  overnightChangePercent: number | null;
+  overnightTimeMs: number | null;
 };
 
 // Sheet symbols are free-form ("nvda", "OPEN", "BATS:DRAM", "BRK.B"); Yahoo
@@ -149,6 +160,29 @@ export async function getIndexSnapshot(
   }
 }
 
+// Everything ExtendedQuote reads, requested by name so the newer
+// night-session (extendedMarket*) fields are asked for explicitly rather
+// than left to Yahoo's default set. Yahoo keeps a session's fields in the
+// quote after it ends (this morning's pre-market during the after-market,
+// yesterday's after-market during the pre-market), which is why
+// lib/sessionPricing only trusts prints newer than the close.
+const QUOTE_FIELDS = [
+  "symbol",
+  "marketState",
+  "regularMarketPrice",
+  "regularMarketPreviousClose",
+  "regularMarketTime",
+  "preMarketPrice",
+  "preMarketChangePercent",
+  "preMarketTime",
+  "postMarketPrice",
+  "postMarketChangePercent",
+  "postMarketTime",
+  "extendedMarketPrice",
+  "extendedMarketChangePercent",
+  "extendedMarketTime",
+] as const;
+
 /** Fetch quotes for many symbols in one call; keyed by Yahoo symbol. */
 export async function getExtendedQuotes(
   symbols: string[],
@@ -161,7 +195,7 @@ export async function getExtendedQuotes(
   // handful of well-established ones and coerce them defensively.
   const results = (await yahooFinance.quote(
     unique,
-    {},
+    { fields: [...QUOTE_FIELDS] },
     { validateResult: false },
   )) as unknown as Array<Record<string, unknown>>;
 
@@ -173,12 +207,16 @@ export async function getExtendedQuotes(
       marketState: q.marketState == null ? null : String(q.marketState),
       regularMarketPrice: numOrNull(q.regularMarketPrice),
       regularMarketPreviousClose: numOrNull(q.regularMarketPreviousClose),
+      regularMarketTimeMs: epochMsOrNull(q.regularMarketTime),
       preMarketPrice: numOrNull(q.preMarketPrice),
       preMarketChangePercent: numOrNull(q.preMarketChangePercent),
       postMarketPrice: numOrNull(q.postMarketPrice),
       postMarketChangePercent: numOrNull(q.postMarketChangePercent),
       preMarketTimeMs: epochMsOrNull(q.preMarketTime),
       postMarketTimeMs: epochMsOrNull(q.postMarketTime),
+      overnightPrice: numOrNull(q.extendedMarketPrice),
+      overnightChangePercent: numOrNull(q.extendedMarketChangePercent),
+      overnightTimeMs: epochMsOrNull(q.extendedMarketTime),
     });
   }
   return map;

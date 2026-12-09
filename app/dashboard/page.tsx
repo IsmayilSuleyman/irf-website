@@ -84,6 +84,7 @@ import {
   getExtendedPortfolio,
   getRegularHistory,
   getRegularPortfolio,
+  historyModeFor,
   recordSessionSnapshot,
   type SessionHistoryPoint,
 } from "@/lib/extendedPortfolio";
@@ -207,7 +208,7 @@ export default async function DashboardPage({
   // The session hover-graph reads and past weeks of momentum scores (the
   // buy ticket's hysteresis replay) share one client. The extended-session
   // history is fetched for the window the New York clock names; the fold
-  // below can still settle on a different one (a quiet pre-market rides
+  // below can still settle on a different one (a quiet night session holds
   // the after-market close), and then fetches that one instead.
   const histSupabasePromise = createSupabaseServerClient();
   const sessionAtStart = currentUsSession();
@@ -275,8 +276,9 @@ export default async function DashboardPage({
   const portfolio13w = portfolioRet13w(momentumItems);
 
   // Whole-portfolio revaluation at Yahoo extended-hours prices (pre-market,
-  // after-market, or the overnight gap carrying the after-market close);
-  // null only during regular trading hours. Shared 60s quote cache. The
+  // after-market, the night session, or a closed market carrying the
+  // after-market close); null only during regular trading hours. Shared
+  // 60s quote cache. The
   // per-minute snapshot recording chains behind it inside one closure, so
   // the whole strand runs concurrently with the ETF quote fetch kicked off
   // just below; the hover-graph reads it joins were started before the main
@@ -301,7 +303,7 @@ export default async function DashboardPage({
     const histSupabase = await histSupabasePromise;
     if (histSupabase) {
       const record = extendedPortfolio
-        ? extendedPortfolio.mode !== "overnight"
+        ? extendedPortfolio.mode !== "closed"
           ? recordSessionSnapshot(histSupabase, extendedPortfolio.mode, extendedPortfolio.changePct)
           : Promise.resolve()
         : regularPortfolio
@@ -313,14 +315,13 @@ export default async function DashboardPage({
       const recordWeek = recordMomentumWeek(histSupabase, momentumDefault.rows, {
         factorsComplete: spyRefs.ret13w != null,
       });
-      // The early fetch is reused when it read the same session table the
-      // fold settled on (pre → "pre", everything else → "post").
-      const historyTable = (m: string) => (m === "pre" ? "pre" : "post");
+      // The early fetch is reused when it read the same recorded session
+      // the fold settled on (closed charts the last after-market).
       [extendedHistory, regularHistory, momentumWeeks] = await Promise.all([
         extendedPortfolio
           ? speculativeExtHistory &&
             sessionAtStart &&
-            historyTable(sessionAtStart) === historyTable(extendedPortfolio.mode)
+            historyModeFor(sessionAtStart) === historyModeFor(extendedPortfolio.mode)
             ? speculativeExtHistory
             : getExtendedHistory(histSupabase, extendedPortfolio.mode)
           : Promise.resolve([] as SessionHistoryPoint[]),

@@ -16,6 +16,7 @@ import { formatAzn, formatGrouped } from "@/lib/portfolio";
 import { usePrivacy } from "@/components/PrivacyProvider";
 import { IsmayilBankMark } from "@/components/IsmayilBankLogo";
 import { useIsPhone } from "@/components/useIsPhone";
+import type { ExtendedMode } from "@/lib/marketHours";
 
 type Point = {
   label: string;
@@ -120,10 +121,11 @@ type TimedPoint = Point & {
 
 // The dashed tail wears the session's identity color (EXTENDED_META tints);
 // during regular hours it stays the line's own green.
-const LIVE_STROKE: Record<string, string> = {
+const LIVE_STROKE: Record<ExtendedMode, string> = {
   pre: "#f59e0b",
   post: "#a855f7",
   overnight: "#3b82f6",
+  closed: "#64748b",
 };
 
 function LiveDot({
@@ -277,7 +279,7 @@ export function PerformanceChart({
   events?: ChartEvent[];
   /** The extended session behind the live tail point, if any — colors the
    *  dashed segment and its pulsing dot. */
-  sessionMode?: "pre" | "post" | "overnight" | null;
+  sessionMode?: ExtendedMode | null;
   /**
    * Optional summary block (headline figure + change lines) rendered inside
    * the card between the header and the plot — the Yahoo-app "portfolio
