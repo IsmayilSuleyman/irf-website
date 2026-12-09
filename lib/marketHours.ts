@@ -10,15 +10,119 @@
 // (lib/extendedPortfolio) and client cadence logic read THIS module, so
 // the two can never disagree about what "now" is. Half-day early closes
 // (13:00) are treated as full days here — the quotes' own marketState
-// guard absorbs the early close. Update the holiday list yearly.
-export const US_MARKET_HOLIDAYS = new Set<string>([
-  // 2026
-  "2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25",
-  "2026-06-19", "2026-07-03", "2026-09-07", "2026-11-26", "2026-12-25",
-  // 2027
-  "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31",
-  "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24",
-]);
+// guard absorbs the early close.
+//
+// Full-day holidays are COMPUTED from the exchanges' standing rules (NYSE
+// Rule 7.2), so there is no list to extend each year:
+//   New Year's Day          1 January
+//   Martin Luther King Jr.  third Monday of January
+//   Washington's Birthday   third Monday of February
+//   Good Friday             two days before Easter Sunday
+//   Memorial Day            last Monday of May
+//   Juneteenth              19 June (an exchange holiday since 2022)
+//   Independence Day        4 July
+//   Labor Day               first Monday of September
+//   Thanksgiving            fourth Thursday of November
+//   Christmas               25 December
+// A fixed-date holiday that lands on a Sunday is observed the Monday
+// after; on a Saturday, the Friday before — except New Year's Day: that
+// Friday is 31 December, the year-end close, which the exchanges keep.
+// One-off closures (a national day of mourning, a storm) cannot be
+// computed; like the early closes, the quotes' marketState guard absorbs
+// them. A holiday the exchanges ADD one day needs a line in
+// buildUsMarketHolidays.
+
+type EtDate = { y: number; mo: number; d: number };
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const dateKey = ({ y, mo, d }: EtDate) => `${y}-${pad2(mo)}-${pad2(d)}`;
+
+function addDays({ y, mo, d }: EtDate, n: number): EtDate {
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  dt.setUTCDate(dt.getUTCDate() + n);
+  return { y: dt.getUTCFullYear(), mo: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
+}
+
+// 0 Sun .. 6 Sat.
+const weekdayOf = ({ y, mo, d }: EtDate) =>
+  new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
+
+// The nth `weekday` of a month (n = 1 is the first).
+function nthWeekday(y: number, mo: number, weekday: number, n: number): EtDate {
+  const first = weekdayOf({ y, mo, d: 1 });
+  return { y, mo, d: 1 + ((weekday - first + 7) % 7) + (n - 1) * 7 };
+}
+
+// The last `weekday` of a month.
+function lastWeekday(y: number, mo: number, weekday: number): EtDate {
+  const last = new Date(Date.UTC(y, mo, 0)).getUTCDate(); // day 0 of next month
+  const back = (weekdayOf({ y, mo, d: last }) - weekday + 7) % 7;
+  return { y, mo, d: last - back };
+}
+
+// Easter Sunday in the Gregorian calendar (the "anonymous Gregorian"
+// computus of Meeus/Jones/Butcher) — exact for every year, no tables.
+function easterSunday(y: number): EtDate {
+  const a = y % 19;
+  const b = Math.floor(y / 100);
+  const c = y % 100;
+  const d = Math.floor(b / 4);
+  const e = b % 4;
+  const f = Math.floor((b + 8) / 25);
+  const g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4);
+  const k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const n = h + l - 7 * m + 114;
+  return { y, mo: Math.floor(n / 31), d: (n % 31) + 1 };
+}
+
+// The weekday a fixed-date holiday closes the market on; null when a
+// Saturday holiday is simply not observed (New Year's Day).
+function observed(day: EtDate, fridayBefore = true): EtDate | null {
+  const wd = weekdayOf(day);
+  if (wd === 0) return addDays(day, 1);
+  if (wd === 6) return fridayBefore ? addDays(day, -1) : null;
+  return day;
+}
+
+function buildUsMarketHolidays(y: number): Set<string> {
+  const days: (EtDate | null)[] = [
+    observed({ y, mo: 1, d: 1 }, false), // New Year's Day
+    nthWeekday(y, 1, 1, 3), // Martin Luther King Jr. Day
+    nthWeekday(y, 2, 1, 3), // Washington's Birthday
+    addDays(easterSunday(y), -2), // Good Friday
+    lastWeekday(y, 5, 1), // Memorial Day
+    y >= 2022 ? observed({ y, mo: 6, d: 19 }) : null, // Juneteenth
+    observed({ y, mo: 7, d: 4 }), // Independence Day
+    nthWeekday(y, 9, 1, 1), // Labor Day
+    nthWeekday(y, 11, 4, 4), // Thanksgiving
+    observed({ y, mo: 12, d: 25 }), // Christmas
+  ];
+  const keys = new Set<string>();
+  for (const day of days) if (day) keys.add(dateKey(day));
+  return keys;
+}
+
+const holidaysByYear = new Map<number, Set<string>>();
+
+/** The "YYYY-MM-DD" keys of a year's full-day US market holidays. */
+export function usMarketHolidays(year: number): ReadonlySet<string> {
+  let keys = holidaysByYear.get(year);
+  if (!keys) {
+    keys = buildUsMarketHolidays(year);
+    holidaysByYear.set(year, keys);
+  }
+  return keys;
+}
+
+// No observance ever crosses into another year (a Saturday New Year's
+// Day is the only candidate, and it is not observed), so a date's own
+// year decides.
+const isUsMarketHoliday = (day: EtDate) =>
+  usMarketHolidays(day.y).has(dateKey(day));
 
 /**
  * The session the New York clock is in; null during regular trading
@@ -31,8 +135,6 @@ export const US_MARKET_HOLIDAYS = new Set<string>([
  *               last after-market close simply persists in the quotes.
  */
 export type ExtendedMode = "pre" | "post" | "overnight" | "closed";
-
-type EtDate = { y: number; mo: number; d: number };
 
 // Wall-clock fields of an instant in America/New_York.
 function etParts(at: Date) {
@@ -67,19 +169,10 @@ function etWallToUtc(y: number, mo: number, d: number, h: number, mi: number): D
   return new Date(asUtc - off * 60000);
 }
 
-const pad2 = (n: number) => String(n).padStart(2, "0");
-const dateKey = ({ y, mo, d }: EtDate) => `${y}-${pad2(mo)}-${pad2(d)}`;
-
 function isTradingDate(day: EtDate): boolean {
-  const wd = new Date(Date.UTC(day.y, day.mo - 1, day.d)).getUTCDay(); // 0 Sun .. 6 Sat
+  const wd = weekdayOf(day);
   if (wd === 0 || wd === 6) return false;
-  return !US_MARKET_HOLIDAYS.has(dateKey(day));
-}
-
-function addDays({ y, mo, d }: EtDate, n: number): EtDate {
-  const dt = new Date(Date.UTC(y, mo - 1, d));
-  dt.setUTCDate(dt.getUTCDate() + n);
-  return { y: dt.getUTCFullYear(), mo: dt.getUTCMonth() + 1, d: dt.getUTCDate() };
+  return !isUsMarketHoliday(day);
 }
 
 // The New York date and minutes past midnight of an instant.
@@ -126,7 +219,7 @@ export function usClosedReason(now = new Date()): UsClosedReason | null {
   // (only closed from 20:00) it's whatever tomorrow is.
   const day = isTradingDate(today) ? addDays(today, 1) : today;
   if (isTradingDate(day)) return "pause";
-  return US_MARKET_HOLIDAYS.has(dateKey(day)) ? "holiday" : "weekend";
+  return isUsMarketHoliday(day) ? "holiday" : "weekend";
 }
 
 /**
