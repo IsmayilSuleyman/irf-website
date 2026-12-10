@@ -15,11 +15,13 @@ export const maxDuration = 60;
 
 // Daily database backup, called by the Supabase pg_cron job `irf-backup`
 // (three firings a night; once one has succeeded the others return early).
-// The bearer the cron sends is forwarded to backup_export, which checks it
-// against its own Vault secret — the database is the single gatekeeper — and
-// answers with the backup itself plus where to put it. Nothing is read from
-// the Vercel environment except the push secret, so moving the backup
-// somewhere else is a change of one Vault secret, not a deploy.
+// The bearer the cron sends is forwarded to backup_export together with
+// PAYMENT_REMINDER_SECRET from this environment. The database checks both —
+// it is the single gatekeeper — and only then answers with the backup itself
+// plus where to put it. So the bearer can start a run but cannot download
+// anything: this route answers with a status line, never with data, and the
+// export needs the second key that the bearer's holder does not have.
+// Where the backup goes is a Vault secret, so moving it is not a deploy.
 //
 // ?force=1 makes a second backup on a day that already has one.
 export async function GET(req: Request) {
@@ -34,6 +36,7 @@ export async function GET(req: Request) {
   const force = new URL(req.url).searchParams.get("force") === "1";
   const { data, error } = await supabase.rpc("backup_export", {
     p_secret: bearer,
+    p_app_secret: process.env.PAYMENT_REMINDER_SECRET ?? "",
     p_force: force,
   });
   if (error) {

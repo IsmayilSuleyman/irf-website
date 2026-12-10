@@ -3,9 +3,10 @@
 --
 -- The Supabase project is on the Free plan: no managed backups. A
 -- pg_cron job calls GET /api/backup with a bearer from Vault; the
--- route forwards the bearer to backup_export() below, which checks
--- it against the same Vault secret (the database is the single
--- gatekeeper, as for the minutely snapshot) and hands back
+-- route forwards the bearer to backup_export() below and adds a
+-- second secret from its own environment; the function checks both
+-- (the database is the single gatekeeper, as for the minutely
+-- snapshot, and the bearer alone downloads nothing) and hands back
 --   * data_sql   — a restore script: plain inserts, parents before
 --                  children, every row of every table that cannot
 --                  be recreated;
@@ -349,13 +350,25 @@ $fn$;
 revoke all on function private.backup_data() from public, anon, authenticated, service_role;
 
 -- ------------------------------------------------------------
--- The gate. p_secret must match the Vault secret
--- 'backup-cron-bearer': its own secret, not the minutely one, so
--- the bearer that travels every minute cannot download the
--- database. statement_timeout: PostgREST applies a function-level
--- setting before the call; anon's default is 3s.
+-- The gate: two keys.
+-- p_secret must match the Vault secret 'backup-cron-bearer' (the
+-- job's own bearer, not the minutely one). That proves the run was
+-- asked for by this database, and nothing more.
+-- p_app_secret must match private.app_secrets.payment_reminder_secret,
+-- which the route adds from its own environment
+-- (PAYMENT_REMINDER_SECRET). Only both together hand out the backup
+-- and the destination's token: the bearer that travels from here to
+-- the site cannot download the database on its own, and neither can
+-- the secret that lives in Vercel.
+-- A wrong bearer is refused like any stranger (42501, the route
+-- stays silent). A right bearer with a wrong app secret is a
+-- misconfiguration and says so, so that the run is logged and the
+-- admin hears about it.
+-- statement_timeout: PostgREST applies a function-level setting
+-- before the call; anon's default is 3s.
 -- ------------------------------------------------------------
-create or replace function public.backup_export(p_secret text, p_force boolean default false)
+create or replace function public.backup_export(
+  p_secret text, p_app_secret text, p_force boolean default false)
 returns jsonb
 language plpgsql
 security definer
@@ -364,6 +377,7 @@ set statement_timeout = '30s'
 as $fn$
 declare
   v_expected text;
+  v_app      text;
   v_last_ok  timestamptz;
   v_data     jsonb;
 begin
@@ -371,6 +385,12 @@ begin
   from vault.decrypted_secrets where name = 'backup-cron-bearer';
   if v_expected is null or p_secret is null or p_secret <> v_expected then
     raise exception 'not authorized' using errcode = '42501';
+  end if;
+
+  select value into v_app
+  from private.app_secrets where name = 'payment_reminder_secret';
+  if v_app is null or p_app_secret is null or p_app_secret <> v_app then
+    raise exception 'PAYMENT_REMINDER_SECRET in Vercel is missing or differs from private.app_secrets.payment_reminder_secret';
   end if;
 
   select max(run_at) into v_last_ok from private.backup_runs where ok;
@@ -524,11 +544,11 @@ begin
 end;
 $fn$;
 
-revoke all on function public.backup_export(text, boolean) from public, anon, authenticated, service_role;
+revoke all on function public.backup_export(text, text, boolean) from public, anon, authenticated, service_role;
 revoke all on function public.backup_report(text, boolean, text) from public, anon, authenticated, service_role;
 revoke all on function public.backup_watchdog(text) from public, anon, authenticated, service_role;
 -- The cron call carries no session, so the route reaches these as anon;
 -- the secret is the gate.
-grant execute on function public.backup_export(text, boolean) to anon, authenticated;
+grant execute on function public.backup_export(text, text, boolean) to anon, authenticated;
 grant execute on function public.backup_report(text, boolean, text) to anon, authenticated;
 grant execute on function public.backup_watchdog(text) to anon, authenticated;

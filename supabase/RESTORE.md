@@ -200,6 +200,13 @@ Where to write, and the token that allows it, are one Vault secret named
 `backup-destination`. It exists only in the database: not in Vercel, not in
 this repository.
 
+Who can get a backup out of the database: nobody with one secret alone.
+`/api/backup` answers with a status line, never with data. The database hands
+the backup (and the token above) to the route only when two secrets arrive
+together: the cron job's bearer, which exists only in the Vault, and
+`PAYMENT_REMINDER_SECRET`, which exists in Vercel and in
+`private.app_secrets`. The bearer by itself can start a run and nothing else.
+
 Set it up (once; again only if the token is lost or the repository is
 replaced):
 
@@ -239,6 +246,7 @@ What the reason in a failure notice means:
 | `HTTP 409 Git Repository is empty` | The repository has no first commit. Add a README file to it on GitHub. |
 | `the repository is not private` | Make it private again. While it was public, anyone could have copied it. |
 | `the Vault secret 'backup-destination' is not set` | Step 3. |
+| `PAYMENT_REMINDER_SECRET in Vercel is missing or differs ...` | The Vercel variable and the row `payment_reminder_secret` in `private.app_secrets` must hold the same value (case 2, step 4). Until they do, the nightly price record, the payment reminders and the pushes are broken too, so this one arrives in the bell only. |
 | `export: ...` | The database could not build the backup. `select private.backup_data() ->> 'rows';` in the SQL editor raises the same error with its full text. |
 
 ## Keep the baseline in the repository current
@@ -292,7 +300,8 @@ with stand-ins for what Supabase provides (`auth`, `storage`, `vault`, `cron`,
 - The recipe of case 1: the script cut down to one table loaded that table
   alone and notified nobody; with the parent rows missing as well it stopped
   with a foreign-key error and loaded nothing.
-- The secret gates (a wrong bearer is refused; the anonymous role cannot reach
+- The secret gates (a wrong bearer is refused; the right bearer without the
+  second secret gets a reason and no data; the anonymous role cannot reach
   the private functions or the run log), the once-a-day rule, the rules for
   when a failure notifies, and the watchdog.
 - No password hash and no one-time token is in the script; a restored login
