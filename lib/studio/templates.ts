@@ -1,4 +1,4 @@
-import { formatGrouped, formatGroupedTrim } from "@/lib/portfolio";
+import { USD_TO_AZN, formatGrouped, formatGroupedTrim } from "@/lib/portfolio";
 import {
   PERIODS,
   azDate,
@@ -12,6 +12,7 @@ import {
   topTerm,
 } from "@/lib/studio/facts";
 import {
+  assetArt,
   bondArt,
   creditArt,
   depositArt,
@@ -26,6 +27,8 @@ import {
   type GEnv,
 } from "@/lib/studio/graphics";
 import type {
+  AssetFact,
+  AssetKey,
   Brand,
   MotifId,
   PeriodId,
@@ -675,6 +678,174 @@ const news: TemplateDef = {
   art: newsArt,
 };
 
+// ── Aktivlər ─────────────────────────────────────────────────────────────
+// The ETFs İsmayılBank buys and keeps for holders (lib/personalAssets): one
+// poster per asset, or all of them at once as "Seyf". The selling points
+// are the ones /bank itself makes — from 1 ₼, no commission, kept in the
+// bank's vault in the holder's name, outside the deposit balance.
+
+const ALL_ASSETS = "all";
+
+const ASSET_COPY: Record<
+  AssetKey,
+  { eyebrow: string; name: string; heads: string[] }
+> = {
+  gold: {
+    eyebrow: "Qızıl",
+    name: "qızıl",
+    heads: [
+      "Qızıl *heç vaxt* köhnəlmir.",
+      "Pulunu *qızıla* çevir.",
+      "Əsrlərin *etibarı* — seyfində.",
+    ],
+  },
+  btc: {
+    eyebrow: "Bitcoin",
+    name: "Bitcoin",
+    heads: [
+      "Gələcəyin pulu — *bu gün*.",
+      "Bitcoin almaq *bu qədər* asan.",
+      "Rəqəmsal qızıl, *real* seyf.",
+    ],
+  },
+  sp500: {
+    eyebrow: "S&P 500",
+    name: "S&P 500",
+    heads: [
+      "Amerikanın *500 şirkəti* — bir payda.",
+      "Bazarın *özünə* investisiya et.",
+      "Dünya iqtisadiyyatına *ortaq* ol.",
+    ],
+  },
+  silver: {
+    eyebrow: "Gümüş",
+    name: "gümüş",
+    heads: [
+      "*Gümüş* — parlaq seçim.",
+      "Qızılın yanında *gümüş* də olsun.",
+      "Metal saxla, *dəyər* saxla.",
+    ],
+  },
+};
+
+const VAULT_TERMS = "1 ₼-dən, komissiyasız. Bankın seyfində sənin adına saxlanılır.";
+
+const ASSET_LEGAL =
+  "Aktivlər depozit balansına daxil deyil və faiz qazanmır; qiyməti dəyişir. Keçmiş gəlirlilik gələcək nəticələrə zəmanət vermir.";
+
+function pickAsset(data: StudioData, variant: string | null): AssetFact | null {
+  if (variant === ALL_ASSETS) return null;
+  return (
+    data.assets.find((a) => a.key === variant) ??
+    data.assets.find((a) => a.key === "gold") ??
+    data.assets[0] ??
+    null
+  );
+}
+
+/**
+ * The period a poster may boast about: the year, else the shorter windows
+ * in order — only one where the price actually ROSE. With none, a poster
+ * shows the price instead of a change: a falling asset is advertised on
+ * its terms, never on a figure dressed up to look like a gain.
+ */
+function risingPeriod(a: AssetFact): PeriodId | null {
+  const order: PeriodId[] = ["y1", "ytd", "m3", "m1"];
+  return order.find((p) => (a.changes[p]?.pct ?? 0) > 0) ?? null;
+}
+
+/** "Son 1 ildə qiyməti 24,3% artıb." — only for a rise. */
+function movedSentence(a: AssetFact): string {
+  const period = risingPeriod(a);
+  const ch = period ? a.changes[period] : null;
+  const meta = PERIODS.find((p) => p.id === period);
+  if (!ch || !meta) return "";
+  const pct = formatGroupedTrim(ch.pct * 100, 1);
+  const phrase = meta.phrase.charAt(0).toUpperCase() + meta.phrase.slice(1);
+  return `${phrase} qiyməti ${pct}% artıb.`;
+}
+
+const asset: TemplateDef = {
+  id: "asset",
+  label: "Aktivlər",
+  blurb: "Qızıl, Bitcoin, S&P 500, gümüş",
+  brands: ["bank"],
+  slug: "aktiv",
+  fields: FIGURE_FIELDS.filter((f) => f.key !== "figureNote"),
+  available: (data) => data.assets.length > 0,
+  variants(data) {
+    if (data.assets.length === 0) return null;
+    return {
+      title: "Aktiv",
+      items: [
+        ...data.assets.map((a) => ({ id: a.key, label: a.label })),
+        ...(data.assets.length > 1 ? [{ id: ALL_ASSETS, label: "Hamısı" }] : []),
+      ],
+    };
+  },
+  defaults(data, _brand, variant): Record<string, string> {
+    const a = pickAsset(data, variant);
+    if (!a) {
+      return {
+        eyebrow: "Aktivlər",
+        asset: ALL_ASSETS,
+        cta: "Aktiv al",
+        badge: "1 ₼-dən",
+        legal: ASSET_LEGAL,
+      };
+    }
+    const period = risingPeriod(a);
+    const ch = period ? a.changes[period] : null;
+    const price = azn(a.priceUsd * USD_TO_AZN);
+    return {
+      eyebrow: ASSET_COPY[a.key].eyebrow,
+      asset: a.key,
+      ...(ch
+        ? {
+            figureLabel: PERIODS.find((p) => p.id === period)?.title ?? "",
+            figure: signedPct(ch.pct),
+            caption: `${a.symbol} · 1 pay = ${price}`,
+          }
+        : {
+            figureLabel: `1 ${a.symbol} payı`,
+            figure: price,
+            caption: "almağa 1 ₼-dən başla",
+          }),
+      cta: "Aktiv al",
+      badge: "1 ₼-dən",
+      legal: ASSET_LEGAL,
+    };
+  },
+  ideas(data, _brand, variant) {
+    const a = pickAsset(data, variant);
+    if (!a) {
+      const names = data.assets.map((x) => x.label).join(", ");
+      return [
+        {
+          headline: "Seyfində *qızıl*, Bitcoin və daha çoxu.",
+          sub: `İsmayılBank-da ${names} — ${VAULT_TERMS}`,
+        },
+        {
+          headline: "Bir bank — *dörd* aktiv.",
+          sub: `${names}: ${VAULT_TERMS}`,
+        },
+        {
+          headline: "Yığımını *çeşidləndir*.",
+          sub: `Depozitin yanında ${names}. ${VAULT_TERMS}`,
+        },
+      ];
+    }
+    const copy = ASSET_COPY[a.key];
+    const moved = movedSentence(a);
+    const offer = `İsmayılBank-da ${copy.name} (${a.symbol}) — ${VAULT_TERMS}`;
+    return copy.heads.map((headline, i) => ({
+      headline,
+      sub: i === 1 && moved ? `${moved} ${offer}` : offer,
+    }));
+  },
+  art: assetArt,
+};
+
 // ── Registry ─────────────────────────────────────────────────────────────
 
 export const TEMPLATES: Record<TemplateId, TemplateDef> = {
@@ -689,10 +860,11 @@ export const TEMPLATES: Record<TemplateId, TemplateDef> = {
   manifest,
   reasons,
   news,
+  asset,
 };
 
 const ORDER: Record<Brand, TemplateId[]> = {
-  bank: ["deposit", "credit", "bond", "reward", "trust", "reasons", "news", "manifest"],
+  bank: ["deposit", "credit", "bond", "asset", "reward", "trust", "reasons", "news", "manifest"],
   irf: ["growth", "share", "mix", "reward", "reasons", "news", "manifest"],
 };
 

@@ -864,8 +864,14 @@ export function PosterStudio({ data }: { data: StudioData }) {
                   {variants.title}
                 </p>
                 <div className="mt-1.5 flex flex-wrap gap-2">
-                  {variants.items.map((item, i) => {
-                    const active = slot.variant ? slot.variant === item.id : liveValues.period === item.id || (!liveValues.period && i === 0);
+                  {variants.items.map((item) => {
+                    // The default variant names itself in the live values.
+                    const current =
+                      slot.variant ??
+                      liveValues.period ??
+                      liveValues.asset ??
+                      liveValues.series;
+                    const active = current === item.id;
                     return (
                       <button
                         key={item.id}
