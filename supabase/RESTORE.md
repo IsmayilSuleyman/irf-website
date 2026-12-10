@@ -48,9 +48,10 @@ comment on table public.some_cache is 'backup: skip. Why it can be rebuilt.';
 
 - The backup run fails (the export, the destination, the token): the failure
   is logged in `private.backup_runs`. On the third failure in a row, or when
-  the last good backup is more than 30 hours old, the admin gets a bell entry
-  and a push, "Ehtiyat nüsxə alınmadı", at most once in 20 hours, with the
-  reason in the text.
+  the last good backup is more than 30 hours old, or when no backup has ever
+  succeeded, the admin gets a bell entry and a push, "Ehtiyat nüsxə
+  alınmadı", at most once in 20 hours, with the reason in the text. A single
+  failure that the next firing repairs stays silent.
 - The job stops firing, or its bearer no longer matches (the route answers
   401 and says nothing, on purpose): the daily Vercel cron
   `/api/payment-reminders` asks `backup_watchdog` and sends "Ehtiyat nüsxə
@@ -250,6 +251,7 @@ What the reason in a failure notice means:
 | `HTTP 404 Not Found` | The repository name in the secret is wrong, or the token was not given access to that repository. |
 | `HTTP 403 Resource not accessible by personal access token` | The token lacks "Contents: Read and write". |
 | `HTTP 409 Git Repository is empty` | The repository has no first commit. Add a README file to it on GitHub. |
+| `HTTP 500`, `502` or `503`, `GitHub could not be reached`, `no answer within 20 s` | GitHub or the network had a bad moment. Nothing to do: the next firing tries again. If it goes on for days, look at githubstatus.com. |
 | `the repository is not private` | Make it private again. While it was public, anyone could have copied it. |
 | `the Vault secret 'backup-destination' is not set` | Step 3. |
 | `PAYMENT_REMINDER_SECRET in Vercel is missing or differs ...` | The Vercel variable and the row `payment_reminder_secret` in `private.app_secrets` must hold the same value (case 2, step 4). Until they do, the nightly price record, the payment reminders and the pushes are broken too, so this one arrives in the bell only. |
@@ -329,12 +331,27 @@ Seen in production on 2026-12-10:
 - `supabase/schema_baseline.sql` was captured again afterwards. Against the
   capture from before the migrations it differs by the backup objects and
   nothing else.
+- The first live backup, started by hand with the statement of "Run a backup
+  now": the deployed route, both keys, the export, the real GitHub API with
+  the real token, the check that the repository is private, the commit and
+  the read-back. 25 tables, 1,253 rows, 0.5 MB, eight seconds, one commit in
+  the private repository, logged as a good run.
+- The failure notice, unplanned: the attempt before that one got "503 No
+  server is currently available" from GitHub on its first call. It was logged
+  as failed and, because no backup had succeeded yet, the bell entry was
+  written and the push was sent at once. The next attempt, 40 seconds later,
+  is the backup above.
+- The job `irf-backup` was scheduled after that, and the baseline captured
+  once more: it differs from the capture before it by that job, by the name
+  of the destination secret and by nothing else.
 
 Not tested:
 
-- The rest of the live chain, as of this writing: the real GitHub API with a
-  real token, pg_cron calling the deployed route, and the push about a failed
-  backup. The first live backup is the test of the first two.
+- pg_cron firing `irf-backup` by itself. As of this writing the job is
+  scheduled and has not fired yet; the backup above went through the same
+  pg_net call, started by hand. "Check that backups arrive" shows it from the
+  first night on.
+- The watchdog's notice, "Ehtiyat nüsxə işləmir", outside the local tests.
 - A rebuild on a real, second Supabase project. So these are untested there:
   creating the extensions, the trigger on `auth.users`, the event trigger,
   the size limit of the SQL editor, and whether Supabase Auth accepts the

@@ -4536,6 +4536,16 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 
 -- pg_cron jobs. Their secrets are read from Vault at run time; anything that looks like
 -- an inline token is replaced with <REDACTED>. The URLs are the production deployment.
+select cron.schedule('irf-backup', '10 1,3,5 * * *', $job$
+  select net.http_get(
+    url := 'https://ismayilrifahfondu-six.vercel.app/api/backup',
+    headers := jsonb_build_object('Authorization',
+      'Bearer ' || (select decrypted_secret
+                     from vault.decrypted_secrets
+                     where name = 'backup-cron-bearer')),
+    timeout_milliseconds := 60000);
+$job$);
+
 select cron.schedule('irf-bank-daily-snapshot', '5 21,3,9 * * *', $job$
   select net.http_get(
     url := 'https://ismayilrifahfondu-six.vercel.app/api/record-bank-daily',
@@ -4566,9 +4576,10 @@ select cron.schedule('irf-vacuum-http-responses', '37 2 * * *', $job$vacuum net.
 -- Vault secrets: names only, values are never captured. What each one must hold is in
 -- supabase/RESTORE.md.
 --   backup-cron-bearer: Bearer for the daily backup cron
+--   backup-destination: Where /api/backup writes; see supabase/RESTORE.md
 --   minute-cron-bearer: Bearer for the minutely fund snapshot cron
 
 -- Rows expected in private.app_secrets: names only, values are never captured.
 --   market_refresh_secret, payment_reminder_secret
 
--- Captured: 27 tables, 0 views, 2 sequences, 85 functions, 5 triggers, 32 policies, 5 cron jobs.
+-- Captured: 27 tables, 0 views, 2 sequences, 85 functions, 5 triggers, 32 policies, 6 cron jobs.
