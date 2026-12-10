@@ -6,6 +6,7 @@ import {
   composeDebtReminderMessage,
 } from "@/lib/bank";
 import { sendPushAll, type StoredSub } from "@/lib/push";
+import { pushAdminNotice } from "@/lib/backup";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -200,6 +201,35 @@ export async function GET(req: Request) {
     }
   }
 
+  // Backup watchdog. The database backup is driven by pg_cron; this daily
+  // Vercel cron is a second, independent clock that notices when that job
+  // has gone quiet (stopped firing, or its bearer no longer matches — which
+  // /api/backup cannot report itself). The database writes the bell entry,
+  // at most one a day, and hands back the text to push.
+  let backupStale: boolean | null = null;
+  if (!dryRun) {
+    const { data: bw, error: bwError } = await supabase.rpc("backup_watchdog", {
+      p_secret: secret,
+    });
+    if (bwError) {
+      // PGRST202: the function is not in this database (yet) — nothing to watch.
+      if (bwError.code !== "PGRST202") {
+        errors.push(`backup-watchdog: ${bwError.message}`);
+      }
+    } else {
+      const res = (bw ?? {}) as {
+        stale?: boolean;
+        notify?: boolean;
+        title?: string;
+        body?: string;
+      };
+      backupStale = res.stale === true;
+      if (res.notify && res.title && res.body) {
+        await pushAdminNotice(supabase, res.title, res.body);
+      }
+    }
+  }
+
   return NextResponse.json({
     ok: errors.length === 0,
     today: todayISO,
@@ -212,6 +242,7 @@ export async function GET(req: Request) {
     personalActive,
     personalDeleted,
     personalPushed,
+    backupStale,
     errors,
     ...(dryRun ? { dryRun: true, preview } : {}),
   });
