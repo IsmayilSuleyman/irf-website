@@ -313,11 +313,22 @@ with stand-ins for what Supabase provides (`auth`, `storage`, `vault`, `cron`,
   file stored differently from what was sent and a time-out each fail with a
   reason, never show the token, and leave the last good backup in place.
 
+Seen in production on 2026-12-10:
+
+- Both migrations are installed, byte for byte the files in this repository
+  (checksums of the recorded migrations and of every function body).
+- The export ran once on the real data and was checked by its counts only:
+  25 tables, 1,252 rows, 0.3 MB, a quarter of a second, no warnings, no
+  password hash in it.
+- `supabase/schema_baseline.sql` was captured again afterwards. Against the
+  capture from before the migrations it differs by the backup objects and
+  nothing else.
+
 Not tested:
 
-- Anything live, as of this writing: the real GitHub API with a real token,
-  pg_cron calling the deployed route, and the push about a failed backup.
-  The first live backup is the test of the first two.
+- The rest of the live chain, as of this writing: the real GitHub API with a
+  real token, pg_cron calling the deployed route, and the push about a failed
+  backup. The first live backup is the test of the first two.
 - A rebuild on a real, second Supabase project. So these are untested there:
   creating the extensions, the trigger on `auth.users`, the event trigger,
   the size limit of the SQL editor, and whether Supabase Auth accepts the

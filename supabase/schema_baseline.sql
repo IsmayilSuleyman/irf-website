@@ -24,6 +24,14 @@ create table private.app_secrets (
   value text not null
 );
 
+create table private.backup_runs (
+  id bigint generated always as identity not null,
+  run_at timestamp with time zone default now() not null,
+  ok boolean not null,
+  detail text,
+  notified boolean default false not null
+);
+
 create table public.admin_users (
   user_id uuid not null,
   note text,
@@ -289,6 +297,733 @@ create table public.trades (
 alter sequence public.price_history_id_seq owned by public.price_history.id;
 
 -- Functions
+CREATE OR REPLACE FUNCTION private.backup_data()
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+declare
+  -- About this much JSON per insert statement, so one statement
+  -- stays small enough to paste anywhere.
+  c_chunk_chars constant int := 200000;
+  c_users_cols constant text[] := array[
+    'instance_id', 'id', 'aud', 'role', 'email',
+    'email_confirmed_at', 'last_sign_in_at', 'raw_app_meta_data',
+    'raw_user_meta_data', 'is_super_admin', 'created_at', 'updated_at',
+    'banned_until', 'deleted_at', 'is_sso_user', 'is_anonymous'];
+  -- Never exported: the password hash and the live one-time tokens.
+  -- A restored login gets '' in their place, not NULL — Supabase
+  -- Auth reads the token columns as plain strings and fails on NULL.
+  -- An empty hash matches no password.
+  c_users_blank constant text[] := array[
+    'encrypted_password', 'confirmation_token', 'recovery_token',
+    'email_change_token_new', 'email_change'];
+  c_ident_cols constant text[] := array[
+    'id', 'provider_id', 'user_id', 'identity_data', 'provider',
+    'last_sign_in_at', 'created_at', 'updated_at'];
+
+  v_oids     oid[]  := '{}';
+  v_order    oid[]  := '{}';
+  v_next     oid[];
+  v_skipped  text[] := '{}';
+  v_warn     text[] := '{}';
+  v_inserts  text[] := '{}';
+  v_setvals  text[] := '{}';
+  v_trg_off  text[] := '{}';
+  v_trg_on   text[] := '{}';
+  v_chunk    int;
+  v_tables   jsonb  := '[]'::jsonb;
+  v_total    bigint := 0;
+  v_oid      oid;
+  v_fq       text;
+  v_allow    text[];
+  v_cols     text;
+  v_ins_cols text;
+  v_sel_cols text;
+  v_always   boolean;
+  v_orderby  text;
+  v_missing  text;
+  v_stmts    text[];
+  v_rows     bigint;
+  v_last     bigint;
+  v_taken    text := to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+  r          record;
+begin
+  -- 1. The tables: everything of ours that is not marked 'backup: skip'.
+  for r in
+    select c.oid, format('%I.%I', n.nspname, c.relname) as fq,
+           coalesce(obj_description(c.oid, 'pg_class'), '') as note
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where c.relkind = 'r' and not c.relispartition
+      and n.nspname !~ '^pg_'
+      and n.nspname not in (
+        'information_schema', 'auth', 'cron', 'extensions', 'graphql',
+        'graphql_public', 'net', 'pgbouncer', 'realtime', 'storage',
+        'supabase_functions', 'supabase_migrations', 'vault', 'pgsodium',
+        'pgsodium_masks', 'pgmq', 'pgtle', '_realtime', '_analytics')
+      and not exists (select 1 from pg_depend d
+                      where d.deptype = 'e' and d.classid = 'pg_class'::regclass
+                        and d.objid = c.oid)
+    order by format('%I.%I', n.nspname, c.relname) collate "C"
+  loop
+    if r.note like 'backup: skip%' then
+      v_skipped := v_skipped || r.fq;
+    else
+      v_oids := v_oids || r.oid;
+    end if;
+  end loop;
+
+  if to_regclass('auth.users') is null or to_regclass('auth.identities') is null then
+    v_warn := v_warn || 'auth.users / auth.identities not found: no logins in this backup'::text;
+  else
+    v_oids := v_oids || 'auth.users'::regclass::oid || 'auth.identities'::regclass::oid;
+  end if;
+
+  -- 2. Parents before children: repeatedly take every table whose
+  --    foreign-key parents (inside the set) are already placed.
+  loop
+    select array_agg(x.oid order by x.oid::regclass::text collate "C") into v_next
+    from unnest(v_oids) as x(oid)
+    where x.oid <> all (v_order)
+      and not exists (
+        select 1 from pg_constraint k
+        where k.contype = 'f' and k.conrelid = x.oid and k.confrelid <> x.oid
+          and k.confrelid = any (v_oids) and k.confrelid <> all (v_order));
+    exit when v_next is null;
+    v_order := v_order || v_next;
+  end loop;
+  select array_agg(x.oid order by x.oid::regclass::text collate "C") into v_next
+  from unnest(v_oids) as x(oid) where x.oid <> all (v_order);
+  if v_next is not null then
+    v_warn := v_warn || ('foreign-key cycle, load order not guaranteed: '
+      || (select string_agg(o::regclass::text, ', ') from unnest(v_next) o));
+    v_order := v_order || v_next;
+  end if;
+
+  -- 3. One or more insert statements per table.
+  foreach v_oid in array v_order loop
+    v_fq := v_oid::regclass::text;
+    v_allow := case v_fq when 'auth.users' then c_users_cols
+                         when 'auth.identities' then c_ident_cols end;
+
+    select string_agg(quote_ident(a.attname), ', ' order by a.attnum),
+           coalesce(bool_or(a.attidentity = 'a'), false)
+      into v_cols, v_always
+    from pg_attribute a
+    where a.attrelid = v_oid and a.attnum > 0 and not a.attisdropped
+      and a.attgenerated = ''
+      and (v_allow is null or a.attname = any (v_allow));
+
+    if v_allow is not null then
+      select string_agg(w, ', ') into v_missing
+      from unnest(v_allow) w
+      where not exists (select 1 from pg_attribute a
+                        where a.attrelid = v_oid and a.attname = w
+                          and a.attnum > 0 and not a.attisdropped);
+      if v_missing is not null then
+        v_warn := v_warn || (v_fq || ' no longer has: ' || v_missing);
+      end if;
+    end if;
+
+    if v_cols is null then
+      v_warn := v_warn || (v_fq || ' has no exportable columns');
+      continue;
+    end if;
+
+    v_ins_cols := v_cols;
+    v_sel_cols := v_cols;
+    if v_fq = 'auth.users' then
+      select v_cols || coalesce(', ' || string_agg(quote_ident(a.attname), ', ' order by a.attnum), ''),
+             v_cols || coalesce(', ' || string_agg('''''', ', ' order by a.attnum), '')
+        into v_ins_cols, v_sel_cols
+      from pg_attribute a
+      where a.attrelid = v_oid and a.attname = any (c_users_blank)
+        and a.attnum > 0 and not a.attisdropped;
+    end if;
+
+    select string_agg(quote_ident(a.attname), ', ' order by k.ord) into v_orderby
+    from pg_index i
+    cross join lateral unnest(i.indkey) with ordinality k(attnum, ord)
+    join pg_attribute a on a.attrelid = i.indrelid and a.attnum = k.attnum
+    where i.indrelid = v_oid and i.indisprimary
+      and (v_allow is null or a.attname = any (v_allow));
+    v_orderby := coalesce(v_orderby, 'to_jsonb(x)::text');
+
+    -- Rows that point at rows of their own table must arrive in one
+    -- statement: the foreign key is checked when the statement ends.
+    v_chunk := case when exists (select 1 from pg_constraint k
+                                 where k.contype = 'f' and k.conrelid = v_oid
+                                   and k.confrelid = v_oid)
+                    then 2000000000 else c_chunk_chars end;
+
+    execute format($q$
+      select coalesce(array_agg(s.stmt order by s.chunk), '{}'),
+             coalesce(sum(s.n), 0)::bigint
+      from (
+        select b.chunk, count(*) as n,
+               %L || quote_literal('[' || string_agg(b.j, ',' order by b.rn) || ']')
+                  || %L || count(*) || ', count(*) from ins;' as stmt
+        from (
+          select a.j, a.rn,
+                 sum(length(a.j) + 1) over (order by a.rn) / %s as chunk
+          from (
+            select to_jsonb(x)::text as j, row_number() over (order by %s) as rn
+            from (select %s from %s) x
+          ) a
+        ) b
+        group by b.chunk
+      ) s $q$,
+      format('with ins as (insert into %s (%s)%s select %s from jsonb_populate_recordset(null::%s, ',
+             v_fq, v_ins_cols,
+             case when v_always then ' overriding system value' else '' end,
+             v_sel_cols, v_fq),
+      format('::jsonb) on conflict do nothing returning 1) insert into pg_temp._irf_restore_log select %L, ',
+             v_fq),
+      v_chunk, v_orderby, v_cols, v_fq)
+    into v_stmts, v_rows;
+
+    if v_rows = 0 then
+      -- Still logged, so the final check proves the table exists.
+      v_stmts := array[format('insert into pg_temp._irf_restore_log values (%L, 0, 0);', v_fq)];
+    end if;
+    v_inserts := v_inserts || v_stmts;
+    v_tables := v_tables || jsonb_build_object('name', v_fq, 'rows', v_rows);
+    v_total := v_total + v_rows;
+  end loop;
+
+  -- 4. Sequences continue where production left off.
+  for r in
+    select format('%I.%I', sn.nspname, sc.relname) as seq,
+           d.refobjid::regclass::text as fq, a.attname
+    from pg_depend d
+    join pg_class sc on sc.oid = d.objid and sc.relkind = 'S'
+    join pg_namespace sn on sn.oid = sc.relnamespace
+    join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid
+    where d.classid = 'pg_class'::regclass and d.refclassid = 'pg_class'::regclass
+      and d.deptype in ('a', 'i') and d.refobjsubid > 0
+      and d.refobjid = any (v_order)
+      and sn.nspname <> 'auth'
+    order by 1
+  loop
+    execute format('select last_value from %s', r.seq) into v_last;
+    v_setvals := v_setvals || format(
+      'select setval(%L, greatest(%s, (select coalesce(max(%I), 0) from %s), 1), true);',
+      r.seq, v_last, r.attname, r.fq);
+  end loop;
+
+  -- 5. Our own triggers stay quiet while rows load (a restored trade
+  --    must not notify anyone again), each one switched back to the
+  --    mode it had. Supabase's tables are not ours to alter, and
+  --    pin_full_name lets postgres through anyway.
+  for r in
+    select t.tgrelid::regclass::text as tbl, t.tgname, t.tgenabled
+    from pg_trigger t
+    join pg_class c on c.oid = t.tgrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    where not t.tgisinternal and t.tgenabled <> 'D'
+      and t.tgrelid = any (v_order) and n.nspname <> 'auth'
+    order by t.tgrelid::regclass::text collate "C", t.tgname
+  loop
+    v_trg_off := v_trg_off || format('alter table %s disable trigger %I;', r.tbl, r.tgname);
+    v_trg_on := v_trg_on || format('alter table %s enable %strigger %I;', r.tbl,
+      case r.tgenabled when 'A' then 'always ' when 'R' then 'replica ' else '' end, r.tgname);
+  end loop;
+
+  return jsonb_build_object(
+    'taken_at', v_taken,
+    'rows', v_total,
+    'statements', coalesce(array_length(v_inserts, 1), 0),
+    'tables', v_tables,
+    'skipped', to_jsonb(v_skipped),
+    'warnings', to_jsonb(v_warn),
+    'script',
+      '-- İRF portal data backup. Format 1. Taken ' || v_taken || E'.\n'
+      || format(E'-- %s tables, %s rows. Left out on purpose: %s.\n',
+                jsonb_array_length(v_tables), v_total,
+                coalesce(nullif(array_to_string(v_skipped, ', '), ''), 'nothing'))
+      || E'-- To restore: run schema.sql on an empty database, then this whole file as one script.\n'
+      || E'-- Steps and caveats: supabase/RESTORE.md in the site repository.\n'
+      || E'-- A row whose key already exists is left as it is; nothing is overwritten or deleted.\n'
+      || E'begin;\n'
+      || E'drop table if exists pg_temp._irf_restore_log;\n'
+      || E'create temp table _irf_restore_log (tbl text, expected bigint, inserted bigint);\n'
+      || coalesce((select string_agg(s, E'\n') || E'\n' from unnest(v_trg_off) s), '')
+      || coalesce((select string_agg(s, E'\n') || E'\n' from unnest(v_inserts) s), '')
+      || coalesce((select string_agg(s, E'\n') || E'\n' from unnest(v_setvals) s), '')
+      || coalesce((select string_agg(s, E'\n') || E'\n' from unnest(v_trg_on) s), '')
+      || 'do $irf$ declare r record; n bigint; begin '
+      || 'for r in select tbl, sum(expected) as e from pg_temp._irf_restore_log group by tbl loop '
+      || 'execute format(''select count(*) from %s'', r.tbl) into n; '
+      || 'if n < r.e then raise exception ''restore check failed: % holds % rows, the backup has %'', r.tbl, n, r.e; end if; '
+      || E'end loop; end $irf$;\n'
+      || E'commit;\n'
+      || 'select tbl as "table", sum(expected) as rows_in_backup, sum(inserted) as rows_inserted '
+      || E'from pg_temp._irf_restore_log group by tbl order by tbl;\n');
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION private.schema_baseline()
+ RETURNS text
+ LANGUAGE sql
+ STABLE
+ SET search_path TO ''
+AS $function$
+with
+uns as (
+  select n.oid, n.nspname
+  from pg_namespace n
+  where n.nspname !~ '^pg_'
+    and n.nspname not in (
+      'information_schema', 'auth', 'cron', 'extensions', 'graphql',
+      'graphql_public', 'net', 'pgbouncer', 'realtime', 'storage',
+      'supabase_functions', 'supabase_migrations', 'vault', 'pgsodium',
+      'pgsodium_masks', 'pgmq', 'pgtle', '_realtime', '_analytics')
+),
+ext as (
+  select d.classid, d.objid from pg_depend d where d.deptype = 'e'
+),
+rel as (
+  select c.oid, c.relname, c.relkind, c.relowner, c.relacl, c.reloptions,
+         c.relrowsecurity, c.relforcerowsecurity, c.relispartition, c.relreplident,
+         format('%I.%I', n.nspname, c.relname) as fq,
+         case c.relkind when 'S' then 'sequence' else 'table' end as kw
+  from pg_class c
+  join uns n on n.oid = c.relnamespace
+  where c.relkind in ('r', 'p', 'v', 'm', 'S', 'f')
+    and not exists (select 1 from ext e
+                    where e.classid = 'pg_class'::regclass and e.objid = c.oid)
+),
+fn as (
+  select p.oid, p.prokind, p.proowner, p.proacl,
+         p.oid::regprocedure::text as sig,
+         case p.prokind when 'p' then 'procedure' else 'function' end as kw
+  from pg_proc p
+  join uns n on n.oid = p.pronamespace
+  where not exists (select 1 from ext e
+                    where e.classid = 'pg_proc'::regclass and e.objid = p.oid)
+),
+col as (
+  select a.attrelid, a.attnum, a.attname,
+         format('  %I %s', a.attname, format_type(a.atttypid, a.atttypmod))
+         || case when a.attcollation <> 0 and a.attcollation <> t.typcollation
+                 then format(' collate %I.%I', cn.nspname, co.collname) else '' end
+         || case when a.attgenerated = 's'
+                 then ' generated always as (' || pg_get_expr(d.adbin, d.adrelid) || ') stored'
+                 when a.attidentity = 'a' then ' generated always as identity'
+                 when a.attidentity = 'd' then ' generated by default as identity'
+                 when d.oid is not null and not late.yes
+                 then ' default ' || pg_get_expr(d.adbin, d.adrelid)
+                 else '' end
+         || case when a.attnotnull then ' not null' else '' end as def,
+         -- A default that calls one of our own functions has to wait until
+         -- the functions exist; it is emitted after them.
+         case when d.oid is not null and a.attgenerated = '' and late.yes
+              then pg_get_expr(d.adbin, d.adrelid) end as late_default
+  from pg_attribute a
+  join rel r on r.oid = a.attrelid and r.relkind in ('r', 'p')
+  join pg_type t on t.oid = a.atttypid
+  left join pg_collation co on co.oid = a.attcollation
+  left join pg_namespace cn on cn.oid = co.collnamespace
+  left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+  left join lateral (
+    select exists (
+      select 1 from pg_depend x join fn f on f.oid = x.refobjid
+      where x.classid = 'pg_attrdef'::regclass and x.objid = d.oid
+        and x.refclassid = 'pg_proc'::regclass) as yes
+  ) late on true
+  where a.attnum > 0 and not a.attisdropped
+),
+trg as (
+  -- Triggers on our tables, plus triggers that run our functions on
+  -- somebody else's table (auth.users).
+  select t.oid, t.tgname, t.tgenabled, t.tgrelid::regclass::text as tbl
+  from pg_trigger t
+  where not t.tgisinternal
+    and (exists (select 1 from rel r where r.oid = t.tgrelid)
+         or exists (select 1 from fn f where f.oid = t.tgfoid))
+),
+pol as (
+  -- Policies on our tables, plus the ones we put on Supabase's tables.
+  select p.oid, p.polname, p.polrelid, p.polpermissive, p.polcmd, p.polroles,
+         p.polqual, p.polwithcheck, p.polrelid::regclass::text as tbl
+  from pg_policy p
+  join pg_class c on c.oid = p.polrelid
+  join pg_namespace n on n.oid = c.relnamespace
+  where exists (select 1 from rel r where r.oid = p.polrelid)
+     or (n.nspname = 'storage' and c.relname in ('objects', 'buckets'))
+     or (n.nspname = 'realtime' and c.relname = 'messages')
+),
+job as (
+  select j.jobname, j.schedule, j.active,
+         regexp_replace(regexp_replace(regexp_replace(j.command,
+           '(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}', '\1<REDACTED>', 'g'),
+           '(eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|sb_secret_[A-Za-z0-9_-]+|sbp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]+|gh[pousr]_[A-Za-z0-9]{20,})',
+           '<REDACTED>', 'g'),
+           '''[A-Za-z0-9_+/=-]{32,}''', '''<REDACTED>''', 'g') as command
+  from cron.job j
+),
+sec(ord, body) as (
+  select 0, E'-- İRF portal: schema baseline.\n'
+         || E'-- Generated from the live system catalog by private.schema_baseline(); do not edit by hand.\n'
+         || E'-- Structure only: no table rows and no secret values. Rebuild steps: supabase/RESTORE.md\n\n'
+         || 'set check_function_bodies = off;'
+
+  union all
+  select 10, E'-- Extensions\n' || string_agg(
+           format('create extension if not exists %I%s;', e.extname,
+                  case when e.extname in ('pg_cron', 'pg_net') then ''
+                       else format(' with schema %I', n.nspname) end),
+           E'\n' order by e.extname)
+  from pg_extension e join pg_namespace n on n.oid = e.extnamespace
+  where e.extname <> 'plpgsql'
+
+  union all
+  select 20, E'-- Schemas\n' || string_agg(
+           format('create schema if not exists %I;', u.nspname), E'\n' order by u.nspname)
+  from uns u where u.nspname <> 'public'
+
+  union all
+  select 25, E'-- Enum types\n' || string_agg(
+           format('create type %I.%I as enum (%s);', u.nspname, t.typname,
+                  (select string_agg(quote_literal(e.enumlabel), ', ' order by e.enumsortorder)
+                   from pg_enum e where e.enumtypid = t.oid)),
+           E'\n' order by u.nspname, t.typname)
+  from pg_type t join uns u on u.oid = t.typnamespace
+  where t.typtype = 'e'
+    and not exists (select 1 from ext e
+                    where e.classid = 'pg_type'::regclass and e.objid = t.oid)
+
+  union all
+  select 30, E'-- Sequences\n' || string_agg(
+           format('create sequence %s as %s increment by %s minvalue %s maxvalue %s start with %s cache %s%s;',
+                  r.fq, format_type(s.seqtypid, null), s.seqincrement, s.seqmin, s.seqmax,
+                  s.seqstart, s.seqcache, case when s.seqcycle then ' cycle' else '' end),
+           E'\n' order by r.fq collate "C")
+  from rel r join pg_sequence s on s.seqrelid = r.oid
+  where not exists (select 1 from pg_depend d
+                    where d.classid = 'pg_class'::regclass and d.objid = r.oid
+                      and d.deptype = 'i')
+
+  union all
+  select 40, E'-- Tables\n' || string_agg(
+           format(E'create table %s (\n%s\n);', r.fq,
+                  (select string_agg(c.def, E',\n' order by c.attnum)
+                   from col c where c.attrelid = r.oid)),
+           E'\n\n' order by r.fq collate "C")
+  from rel r where r.relkind = 'r' and not r.relispartition
+
+  union all
+  select 42, E'-- Table storage options\n' || string_agg(
+           format('alter table %s set (%s);', r.fq, array_to_string(r.reloptions, ', ')),
+           E'\n' order by r.fq collate "C")
+  from rel r where r.relkind = 'r' and r.reloptions is not null
+
+  union all
+  select 45, E'-- Sequence ownership\n' || string_agg(
+           format('alter sequence %s owned by %s.%I;', r.fq, tr.fq, a.attname),
+           E'\n' order by r.fq collate "C")
+  from rel r
+  join pg_depend d on d.classid = 'pg_class'::regclass and d.objid = r.oid
+                  and d.refclassid = 'pg_class'::regclass and d.deptype = 'a'
+                  and d.refobjsubid > 0
+  join rel tr on tr.oid = d.refobjid
+  join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid
+  where r.relkind = 'S'
+
+  union all
+  select 50, E'-- Functions\n' || string_agg(
+           rtrim(pg_get_functiondef(f.oid), E'\n') || ';', E'\n\n' order by f.sig collate "C")
+  from fn f where f.prokind <> 'a'
+
+  union all
+  select 55, E'-- Column defaults that call the functions above\n' || string_agg(
+           format('alter table %s alter column %I set default %s;', r.fq, c.attname, c.late_default),
+           E'\n' order by r.fq collate "C", c.attnum)
+  from col c join rel r on r.oid = c.attrelid
+  where c.late_default is not null
+
+  union all
+  select 60, E'-- Views\n' || string_agg(
+           format(E'create or replace view %s%s as\n%s', r.fq,
+                  case when r.reloptions is null then ''
+                       else ' with (' || array_to_string(r.reloptions, ', ') || ')' end,
+                  pg_get_viewdef(r.oid, true)),
+           E'\n\n' order by r.oid)
+  from rel r where r.relkind = 'v'
+
+  union all
+  select 70, E'-- Primary keys, unique and check constraints\n' || string_agg(
+           format('alter table %s add constraint %I %s;', r.fq, c.conname, pg_get_constraintdef(c.oid)),
+           E'\n' order by r.fq collate "C",
+             case c.contype when 'p' then 0 when 'u' then 1 when 'x' then 2 else 3 end, c.conname)
+  from pg_constraint c join rel r on r.oid = c.conrelid
+  where c.contype in ('p', 'u', 'x', 'c') and c.conparentid = 0
+
+  union all
+  select 80, E'-- Indexes\n' || string_agg(
+           pg_get_indexdef(i.indexrelid) || ';', E'\n' order by r.fq collate "C", ic.relname)
+  from pg_index i
+  join rel r on r.oid = i.indrelid
+  join pg_class ic on ic.oid = i.indexrelid
+  where not exists (select 1 from pg_constraint c
+                    where c.conindid = i.indexrelid and c.contype in ('p', 'u', 'x'))
+
+  union all
+  select 85, E'-- Foreign keys\n' || string_agg(
+           format('alter table %s add constraint %I %s;', r.fq, c.conname, pg_get_constraintdef(c.oid)),
+           E'\n' order by r.fq collate "C", c.conname)
+  from pg_constraint c join rel r on r.oid = c.conrelid
+  where c.contype = 'f' and c.conparentid = 0
+
+  union all
+  select 90, E'-- Triggers\n' || string_agg(
+           pg_get_triggerdef(t.oid) || ';'
+           || case when t.tgenabled = 'D'
+                   then format(E'\nalter table %s disable trigger %I;', t.tbl, t.tgname)
+                   else '' end,
+           E'\n' order by t.tbl collate "C", t.tgname)
+  from trg t
+
+  union all
+  select 95, E'-- Event triggers (a new project may already ship one of the same name, so drop first)\n'
+         || string_agg(
+           format(E'drop event trigger if exists %I;\ncreate event trigger %I on %s%s execute function %s();',
+                  e.evtname, e.evtname, e.evtevent,
+                  case when e.evttags is null then ''
+                       else ' when tag in ('
+                            || (select string_agg(quote_literal(x), ', ') from unnest(e.evttags) x)
+                            || ')' end,
+                  e.evtfoid::regproc)
+           || case when e.evtenabled = 'D'
+                   then format(E'\nalter event trigger %I disable;', e.evtname) else '' end,
+           E'\n' order by e.evtname)
+  from pg_event_trigger e
+  where exists (select 1 from fn f where f.oid = e.evtfoid)
+
+  union all
+  select 100, E'-- Row level security\n' || string_agg(
+           format('alter table %s enable row level security;', r.fq)
+           || case when r.relforcerowsecurity
+                   then format(E'\nalter table %s force row level security;', r.fq) else '' end,
+           E'\n' order by r.fq collate "C")
+  from rel r where r.relkind in ('r', 'p') and r.relrowsecurity
+
+  union all
+  select 110, E'-- Policies\n' || string_agg(
+           format('create policy %I on %s as %s for %s to %s', p.polname, p.tbl,
+                  case when p.polpermissive then 'permissive' else 'restrictive' end,
+                  case p.polcmd when 'r' then 'select' when 'a' then 'insert'
+                                when 'w' then 'update' when 'd' then 'delete' else 'all' end,
+                  case when p.polroles = '{0}'::oid[] then 'public'
+                       else (select string_agg(quote_ident(ro.rolname), ', ' order by ro.rolname)
+                             from pg_roles ro where ro.oid = any (p.polroles)) end)
+           || coalesce(E'\n  using (' || pg_get_expr(p.polqual, p.polrelid) || ')', '')
+           || coalesce(E'\n  with check (' || pg_get_expr(p.polwithcheck, p.polrelid) || ')', '')
+           || ';',
+           E'\n' order by p.tbl collate "C", p.polname)
+  from pol p
+
+  union all
+  select 115, E'-- Schema privileges\n' || string_agg(
+           format('revoke all on schema %I from public, anon, authenticated, service_role;', n.nspname)
+           || coalesce(E'\n' || (
+                select string_agg(format('grant %s on schema %I to %s;', g.privs, n.nspname, g.grantee),
+                                  E'\n' order by g.grantee collate "C")
+                from (select case when a.grantee = 0 then 'public' else quote_ident(ro.rolname) end as grantee,
+                             string_agg(lower(a.privilege_type), ', ' order by a.privilege_type collate "C") as privs
+                      from aclexplode(n.nspacl) a
+                      left join pg_roles ro on ro.oid = a.grantee
+                      where a.grantee <> n.nspowner
+                      group by 1) g), ''),
+           E'\n' order by n.nspname)
+  from pg_namespace n join uns u on u.oid = n.oid
+  where n.nspname <> 'public'
+
+  union all
+  select 120, E'-- Table, view and sequence privileges. Explicit, so the result does not depend on the\n'
+         || E'-- default privileges of the project the script runs in.\n'
+         || string_agg(
+           format('revoke all on %s %s from public, anon, authenticated, service_role;', r.kw, r.fq)
+           || coalesce(E'\n' || (
+                select string_agg(format('grant %s on %s %s to %s;', g.privs, r.kw, r.fq, g.grantee),
+                                  E'\n' order by g.grantee collate "C")
+                from (select case when a.grantee = 0 then 'public' else quote_ident(ro.rolname) end as grantee,
+                             string_agg(lower(a.privilege_type), ', ' order by a.privilege_type collate "C") as privs
+                      from aclexplode(r.relacl) a
+                      left join pg_roles ro on ro.oid = a.grantee
+                      where a.grantee <> r.relowner
+                      group by 1) g), ''),
+           E'\n' order by r.fq collate "C")
+  from rel r where r.relkind in ('r', 'v', 'S') and not r.relispartition
+
+  union all
+  select 125, E'-- Function privileges\n' || string_agg(
+           format('revoke all on %s %s from public, anon, authenticated, service_role;', f.kw, f.sig)
+           || case when f.proacl is null
+                   then format(E'\ngrant execute on %s %s to public;', f.kw, f.sig)
+                   when g.list is not null
+                   then format(E'\ngrant execute on %s %s to %s;', f.kw, f.sig, g.list)
+                   else '' end,
+           E'\n' order by f.sig collate "C")
+  from fn f
+  left join lateral (
+    select string_agg(x.grantee, ', ' order by x.grantee collate "C") as list
+    from (select distinct case when a.grantee = 0 then 'public' else quote_ident(ro.rolname) end as grantee
+          from aclexplode(f.proacl) a
+          left join pg_roles ro on ro.oid = a.grantee
+          where a.grantee <> f.proowner) x
+  ) g on true
+  where f.prokind <> 'a'
+
+  union all
+  select 130, E'-- Default privileges for objects postgres creates later (what later migrations assume)\n'
+         || string_agg(
+           format('alter default privileges for role %I in schema %I grant %s on %s to %s;',
+                  pg_get_userbyid(d.defaclrole), u.nspname, g.privs,
+                  case d.defaclobjtype when 'r' then 'tables' when 'S' then 'sequences'
+                                       when 'f' then 'functions' when 'T' then 'types'
+                                       else 'schemas' end,
+                  g.grantee),
+           E'\n' order by u.nspname, d.defaclobjtype, g.grantee collate "C")
+  from pg_default_acl d
+  join uns u on u.oid = d.defaclnamespace
+  cross join lateral (
+    select case when a.grantee = 0 then 'public' else quote_ident(ro.rolname) end as grantee,
+           string_agg(lower(a.privilege_type), ', ' order by a.privilege_type collate "C") as privs
+    from aclexplode(d.defaclacl) a
+    left join pg_roles ro on ro.oid = a.grantee
+    where a.grantee <> d.defaclrole
+    group by 1) g
+  where pg_get_userbyid(d.defaclrole) = 'postgres'
+
+  union all
+  select 135, E'-- Comments\n' || string_agg(x.stmt, E'\n' order by x.stmt collate "C")
+  from (
+    select format('comment on %s %s is %L;',
+                  case when d.objsubid > 0 then 'column'
+                       else case r.relkind when 'v' then 'view' when 'S' then 'sequence'
+                                           when 'm' then 'materialized view' else 'table' end end,
+                  case when d.objsubid > 0 then r.fq || '.' || quote_ident(a.attname) else r.fq end,
+                  d.description) as stmt
+    from pg_description d
+    join rel r on r.oid = d.objoid and d.classoid = 'pg_class'::regclass
+    left join pg_attribute a on a.attrelid = d.objoid and a.attnum = d.objsubid
+    union all
+    select format('comment on %s %s is %L;', f.kw, f.sig, d.description)
+    from pg_description d
+    join fn f on f.oid = d.objoid and d.classoid = 'pg_proc'::regclass
+  ) x
+
+  union all
+  select 140, E'-- Realtime publication\n' || string_agg(
+           format('alter publication %I add table %I.%I;', pt.pubname, pt.schemaname, pt.tablename),
+           E'\n' order by pt.pubname, pt.schemaname, pt.tablename)
+  from pg_publication_tables pt
+  join uns u on u.nspname = pt.schemaname
+
+  union all
+  select 150, E'-- Storage buckets: the bucket rows only, the files in them are not part of this file\n'
+         || string_agg(
+           format('insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types) '
+                  || 'values (%L, %L, %s, %s, %s) on conflict (id) do nothing;',
+                  b.id, b.name, b.public::text,
+                  coalesce(b.file_size_limit::text, 'null'),
+                  coalesce(quote_literal(b.allowed_mime_types::text) || '::text[]', 'null')),
+           E'\n' order by b.id collate "C")
+  from storage.buckets b
+
+  union all
+  select 160, E'-- pg_cron jobs. Their secrets are read from Vault at run time; anything that looks like\n'
+         || E'-- an inline token is replaced with <REDACTED>. The URLs are the production deployment.\n'
+         || string_agg(
+           case when j.jobname is null
+                then format('select cron.schedule(%L, ', j.schedule)
+                else format('select cron.schedule(%L, %L, ', j.jobname, j.schedule) end
+           || case when position('$job$' in j.command) = 0
+                   then '$job$' || j.command || '$job$'
+                   else quote_literal(j.command) end
+           || ');'
+           || case when j.active then ''
+                   else E'\n-- ^ this job is switched off in production (cron.alter_job(..., active := false))' end,
+           E'\n\n' order by j.jobname collate "C", j.schedule collate "C")
+  from job j
+
+  union all
+  select 170, E'-- Vault secrets: names only, values are never captured. What each one must hold is in\n'
+         || E'-- supabase/RESTORE.md.\n'
+         || string_agg(
+           '--   ' || s.name || coalesce(': ' || regexp_replace(s.description, '\s+', ' ', 'g'), ''),
+           E'\n' order by s.name collate "C")
+  from vault.secrets s
+
+  union all
+  select 175, E'-- Rows expected in private.app_secrets: names only, values are never captured.\n--   '
+         || (xpath('/row/n/text()', query_to_xml(
+               'select string_agg(name, '', '' order by name collate "C") as n from private.app_secrets',
+               false, true, '')))[1]::text
+  where to_regclass('private.app_secrets') is not null
+
+  union all
+  select 890, E'-- WARNING: things this generator does not capture; add them by hand:\n'
+         || string_agg('--   ' || w.what, E'\n' order by w.what collate "C")
+  from (
+    select 'partitioned table or partition ' || r.fq as what
+    from rel r where r.relkind = 'p' or r.relispartition
+    union all
+    select 'materialized view ' || r.fq from rel r where r.relkind = 'm'
+    union all
+    select 'foreign table ' || r.fq from rel r where r.relkind = 'f'
+    union all
+    select 'aggregate ' || f.sig from fn f where f.prokind = 'a'
+    union all
+    select 'domain or composite type ' || format('%I.%I', u.nspname, t.typname)
+    from pg_type t join uns u on u.oid = t.typnamespace
+    where t.typtype = 'd'
+       or (t.typtype = 'c' and exists (select 1 from pg_class c
+                                      where c.oid = t.typrelid and c.relkind = 'c'))
+    union all
+    select 'rule ' || rw.rulename || ' on ' || r.fq
+    from pg_rewrite rw join rel r on r.oid = rw.ev_class
+    where rw.rulename <> '_RETURN'
+    union all
+    select 'column-level privileges on ' || r.fq || '.' || quote_ident(a.attname)
+    from pg_attribute a join rel r on r.oid = a.attrelid
+    where a.attacl is not null and a.attnum > 0 and not a.attisdropped
+    union all
+    select 'replica identity "' || r.relreplident::text || '" on ' || r.fq
+    from rel r where r.relkind = 'r' and r.relreplident <> 'd'
+    union all
+    select 'owner of ' || r.fq || ' is ' || pg_get_userbyid(r.relowner) || '; a rebuild makes it postgres'
+    from rel r where pg_get_userbyid(r.relowner) <> 'postgres'
+    union all
+    select 'owner of ' || f.sig || ' is ' || pg_get_userbyid(f.proowner) || '; a rebuild makes it postgres'
+    from fn f where pg_get_userbyid(f.proowner) <> 'postgres'
+    union all
+    select 'global default privileges of role postgres'
+    from pg_default_acl d
+    where d.defaclnamespace = 0 and pg_get_userbyid(d.defaclrole) = 'postgres'
+  ) w
+
+  union all
+  select 900, format(
+    '-- Captured: %s tables, %s views, %s sequences, %s functions, %s triggers, %s policies, %s cron jobs.',
+    (select count(*) from rel where relkind = 'r'),
+    (select count(*) from rel where relkind = 'v'),
+    (select count(*) from rel where relkind = 'S'),
+    (select count(*) from fn where prokind <> 'a'),
+    (select count(*) from trg),
+    (select count(*) from pol),
+    (select count(*) from job))
+)
+-- Carriage returns are dropped so the text is identical to the committed
+-- file whatever line endings a migration was applied with.
+select replace(string_agg(s.body, E'\n\n' order by s.ord) || E'\n', E'\r', '')
+from sec s
+where s.body is not null;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.accrue_bank_interest(p_holder_name text DEFAULT ''::text, p_deposit_azn numeric DEFAULT 0)
  RETURNS json
  LANGUAGE plpgsql
@@ -936,6 +1671,162 @@ AS $function$
                   and public.norm(o.holder_name) = public.norm(p_holder)), 0)
     - coalesce((select sum(t.units) from public.trades t
                 where t.status='pending' and public.norm(t.seller_name) = public.norm(p_holder)), 0)
+$function$;
+
+CREATE OR REPLACE FUNCTION public.backup_export(p_secret text, p_app_secret text, p_force boolean DEFAULT false)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+ SET statement_timeout TO '30s'
+AS $function$
+declare
+  v_expected text;
+  v_app      text;
+  v_last_ok  timestamptz;
+  v_data     jsonb;
+begin
+  select decrypted_secret into v_expected
+  from vault.decrypted_secrets where name = 'backup-cron-bearer';
+  if v_expected is null or p_secret is null or p_secret <> v_expected then
+    raise exception 'not authorized' using errcode = '42501';
+  end if;
+
+  select value into v_app
+  from private.app_secrets where name = 'payment_reminder_secret';
+  if v_app is null or p_app_secret is null or p_app_secret <> v_app then
+    raise exception 'PAYMENT_REMINDER_SECRET in Vercel is missing or differs from private.app_secrets.payment_reminder_secret';
+  end if;
+
+  select max(run_at) into v_last_ok from private.backup_runs where ok;
+  if not coalesce(p_force, false)
+     and v_last_ok is not null
+     and (v_last_ok at time zone 'utc')::date = (now() at time zone 'utc')::date then
+    return jsonb_build_object('skip', true, 'last_ok_at', v_last_ok);
+  end if;
+
+  v_data := private.backup_data();
+  return jsonb_build_object(
+    'skip', false,
+    'format', 1,
+    'taken_at', v_data -> 'taken_at',
+    'db_bytes', pg_database_size(current_database()),
+    'rows', v_data -> 'rows',
+    'statements', v_data -> 'statements',
+    'tables', v_data -> 'tables',
+    'skipped', v_data -> 'skipped',
+    'warnings', v_data -> 'warnings',
+    'data_sql', v_data -> 'script',
+    'schema_sql', private.schema_baseline(),
+    'destination', (select decrypted_secret from vault.decrypted_secrets
+                    where name = 'backup-destination'));
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.backup_report(p_secret text, p_ok boolean, p_detail text DEFAULT NULL::text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_expected text;
+  v_id       bigint;
+  v_last_ok  timestamptz;
+  v_fails    int;
+  v_notify   boolean;
+  v_admin    uuid;
+  v_title    constant text := 'Ehtiyat nüsxə alınmadı';
+  v_body     text;
+begin
+  select decrypted_secret into v_expected
+  from vault.decrypted_secrets where name = 'backup-cron-bearer';
+  if v_expected is null or p_secret is null or p_secret <> v_expected then
+    raise exception 'not authorized' using errcode = '42501';
+  end if;
+
+  insert into private.backup_runs (ok, detail)
+  values (coalesce(p_ok, false), left(p_detail, 2000))
+  returning id into v_id;
+  delete from private.backup_runs where id <= v_id - 200;
+
+  select max(run_at) into v_last_ok from private.backup_runs where ok;
+  if coalesce(p_ok, false) then
+    return jsonb_build_object('notify', false, 'last_ok_at', v_last_ok);
+  end if;
+
+  select count(*) into v_fails from private.backup_runs
+  where not ok and (v_last_ok is null or run_at > v_last_ok);
+  v_notify := (v_last_ok is null or v_fails >= 3 or v_last_ok < now() - interval '30 hours')
+    and not exists (select 1 from private.backup_runs
+                    where notified and run_at > now() - interval '20 hours');
+  if v_notify then
+    update private.backup_runs set notified = true where id = v_id;
+    v_body := format(
+      'Verilənlər bazasının gündəlik ehtiyat nüsxəsi alınmadı. Son uğurlu nüsxə: %s. Səbəb: %s',
+      coalesce(to_char(v_last_ok at time zone 'Asia/Baku', 'DD.MM.YYYY HH24:MI'), 'yoxdur'),
+      left(coalesce(nullif(btrim(p_detail), ''), 'naməlum'), 300));
+    v_admin := public.fund_admin_user_id();
+    if v_admin is not null then
+      insert into public.notifications (user_id, kind, title, body)
+      values (v_admin, 'announcement', v_title, v_body);
+    end if;
+  end if;
+  return jsonb_build_object('notify', v_notify, 'fails', v_fails, 'last_ok_at', v_last_ok,
+                            'title', v_title, 'body', v_body);
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.backup_watchdog(p_secret text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  v_secret  text;
+  v_last    timestamptz;
+  v_last_ok timestamptz;
+  v_stale   boolean;
+  v_admin   uuid;
+  v_ins     uuid;
+  v_title   constant text := 'Ehtiyat nüsxə işləmir';
+  v_body    text;
+begin
+  select value into v_secret
+  from private.app_secrets where name = 'payment_reminder_secret';
+  if v_secret is null or p_secret is null or p_secret <> v_secret then
+    raise exception 'not authorized' using errcode = '42501';
+  end if;
+
+  select max(run_at), max(run_at) filter (where ok)
+    into v_last, v_last_ok
+  from private.backup_runs;
+  v_stale := exists (select 1 from cron.job where jobname = 'irf-backup')
+             and (v_last is null or v_last < now() - interval '50 hours');
+
+  if v_stale then
+    v_body := format(
+      'Gündəlik ehtiyat nüsxə işi 2 gündən çoxdur nəticə yazmır. Son uğurlu nüsxə: %s. Təlimat: supabase/RESTORE.md.',
+      coalesce(to_char(v_last_ok at time zone 'Asia/Baku', 'DD.MM.YYYY HH24:MI'), 'yoxdur'));
+    v_admin := public.fund_admin_user_id();
+    if v_admin is not null then
+      insert into public.notifications (user_id, kind, title, body, dedupe_key)
+      values (v_admin, 'announcement', v_title, v_body,
+              'backup-stale:' || to_char(now() at time zone 'utc', 'YYYY-MM-DD'))
+      on conflict (dedupe_key) do nothing
+      returning id into v_ins;
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'stale', v_stale,
+    'last_run_at', v_last,
+    'last_ok_at', v_last_ok,
+    'notify', v_ins is not null,
+    'title', v_title,
+    'body', v_body);
+end;
 $function$;
 
 CREATE OR REPLACE FUNCTION public.bank_founder_position()
@@ -3127,6 +4018,7 @@ end; $function$;
 
 -- Primary keys, unique and check constraints
 alter table private.app_secrets add constraint app_secrets_pkey PRIMARY KEY (name);
+alter table private.backup_runs add constraint backup_runs_pkey PRIMARY KEY (id);
 alter table public.admin_users add constraint admin_users_pkey PRIMARY KEY (user_id);
 alter table public.bank_daily_snapshots add constraint bank_daily_snapshots_pkey PRIMARY KEY (snapshot_date);
 alter table public.bank_daily_snapshots add constraint bank_daily_snapshots_asset_reserve_azn_check CHECK ((asset_reserve_azn >= (0)::numeric));
@@ -3368,6 +4260,8 @@ revoke all on schema private from public, anon, authenticated, service_role;
 -- Table, view and sequence privileges. Explicit, so the result does not depend on the
 -- default privileges of the project the script runs in.
 revoke all on table private.app_secrets from public, anon, authenticated, service_role;
+revoke all on table private.backup_runs from public, anon, authenticated, service_role;
+revoke all on sequence private.backup_runs_id_seq from public, anon, authenticated, service_role;
 revoke all on table public.admin_users from public, anon, authenticated, service_role;
 grant delete, insert, maintain, references, select, trigger, truncate, update on table public.admin_users to service_role;
 revoke all on table public.bank_daily_snapshots from public, anon, authenticated, service_role;
@@ -3447,6 +4341,8 @@ grant select on table public.trades to authenticated;
 grant delete, insert, maintain, references, select, trigger, truncate, update on table public.trades to service_role;
 
 -- Function privileges
+revoke all on function private.backup_data() from public, anon, authenticated, service_role;
+revoke all on function private.schema_baseline() from public, anon, authenticated, service_role;
 revoke all on function public.accrue_bank_interest(text,numeric) from public, anon, authenticated, service_role;
 grant execute on function public.accrue_bank_interest(text,numeric) to authenticated, service_role;
 revoke all on function public.admin_approve_registration(uuid,text,boolean) from public, anon, authenticated, service_role;
@@ -3485,6 +4381,12 @@ revoke all on function public.admin_settle_daily_rewards(text) from public, anon
 grant execute on function public.admin_settle_daily_rewards(text) to authenticated, service_role;
 revoke all on function public.available_to_sell(text) from public, anon, authenticated, service_role;
 grant execute on function public.available_to_sell(text) to service_role;
+revoke all on function public.backup_export(text,text,boolean) from public, anon, authenticated, service_role;
+grant execute on function public.backup_export(text,text,boolean) to anon, authenticated;
+revoke all on function public.backup_report(text,boolean,text) from public, anon, authenticated, service_role;
+grant execute on function public.backup_report(text,boolean,text) to anon, authenticated;
+revoke all on function public.backup_watchdog(text) from public, anon, authenticated, service_role;
+grant execute on function public.backup_watchdog(text) to anon, authenticated;
 revoke all on function public.bank_founder_position() from public, anon, authenticated, service_role;
 grant execute on function public.bank_founder_position() to authenticated, service_role;
 revoke all on function public.bank_unsettled_totals() from public, anon, authenticated, service_role;
@@ -3621,6 +4523,10 @@ alter default privileges for role postgres in schema public grant delete, insert
 
 -- Comments
 comment on function public.pin_full_name() is 'BEFORE INSERT OR UPDATE on auth.users: supabase_auth_admin (OAuth logins, sign-ups, auth.updateUser) can never set or change full_name/name/display_name; only postgres can.';
+comment on table private.app_secrets is 'backup: skip. Secrets never leave the database; the values also live in the Vercel environment.';
+comment on table private.backup_runs is 'backup: skip. The backup''s own run log.';
+comment on table public.extended_hours_history is 'backup: skip. Rolling seven-day window, refilled every minute.';
+comment on table public.fund_minute_snapshots is 'backup: skip. Rewritten every minute and pruned after 45 days.';
 
 -- Realtime publication
 alter publication supabase_realtime add table public.price_history;
@@ -3659,9 +4565,10 @@ select cron.schedule('irf-vacuum-http-responses', '37 2 * * *', $job$vacuum net.
 
 -- Vault secrets: names only, values are never captured. What each one must hold is in
 -- supabase/RESTORE.md.
+--   backup-cron-bearer: Bearer for the daily backup cron
 --   minute-cron-bearer: Bearer for the minutely fund snapshot cron
 
 -- Rows expected in private.app_secrets: names only, values are never captured.
 --   market_refresh_secret, payment_reminder_secret
 
--- Captured: 26 tables, 0 views, 1 sequences, 80 functions, 5 triggers, 32 policies, 5 cron jobs.
+-- Captured: 27 tables, 0 views, 2 sequences, 85 functions, 5 triggers, 32 policies, 5 cron jobs.
