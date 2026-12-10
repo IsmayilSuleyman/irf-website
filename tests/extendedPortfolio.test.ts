@@ -152,6 +152,26 @@ describe("computeExtendedPortfolio — the night session", () => {
     const quotes = [afterMarket("AAA", 102), afterMarket("BBB", 98)];
     expect(computeExtendedPortfolio(holdings, quotes, "overnight", nightNow)).toBeNull();
   });
+
+  it("folds Yahoo's untimed full-day prices — with no quote time to show", () => {
+    // AAA's full-day move from Friday's 99 close says it last traded at 104.
+    const quotes = [
+      {
+        ...afterMarket("AAA", 102),
+        regularMarketPreviousClose: 99,
+        fulldayChange: 5,
+        fulldayChangePercent: (5 / 99) * 100,
+      },
+      afterMarket("BBB", 98),
+    ];
+    const r = computeExtendedPortfolio(holdings, quotes, "overnight", nightNow);
+    expect(r).not.toBeNull();
+    expect(r!.mode).toBe("overnight");
+    expect(r!.coveredCount).toBe(1);
+    expect(r!.asOfMs).toBeNull();
+    expect(r!.perSymbol.AAA.priceUsd).toBeCloseTo(104, 10);
+    expect(r!.perSymbol.BBB.priceUsd).toBe(98);
+  });
 });
 
 describe("quietFold", () => {

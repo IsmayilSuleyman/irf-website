@@ -44,6 +44,8 @@ export function mkQuote(
     overnightPrice: null,
     overnightChangePercent: null,
     overnightTimeMs: null,
+    fulldayChange: null,
+    fulldayChangePercent: null,
     ...partial,
   };
 }
