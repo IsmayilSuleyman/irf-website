@@ -272,6 +272,29 @@ describe("storeBackup to a private GitHub repository", () => {
     expect(gh.calls.every((c) => c.auth === `Bearer ${TOKEN}`)).toBe(true);
   });
 
+  // Happened on the first setup: the token was pasted between the angle
+  // brackets of the example, and a right token would have been refused.
+  it("drops angle brackets left around the values from an example", async () => {
+    const gh = fakeGithub();
+    vi.stubGlobal("fetch", gh.fetch);
+    const { files, summary } = backup();
+
+    const where = await storeBackup(
+      {
+        kind: "github",
+        repo: "<someone>/<irf-backups>",
+        branch: "<main>",
+        token: `<${TOKEN}>`,
+      },
+      files,
+      summary,
+    );
+
+    expect(where).toBe(`github:someone/irf-backups@${gh.head().sha.slice(0, 7)}`);
+    expect(gh.calls.length).toBeGreaterThan(0);
+    expect(gh.calls.every((c) => c.auth === `Bearer ${TOKEN}`)).toBe(true);
+  });
+
   it("keeps every earlier night as history", async () => {
     const gh = fakeGithub();
     vi.stubGlobal("fetch", gh.fetch);
@@ -383,6 +406,7 @@ describe("storeBackup to a private GitHub repository", () => {
     ["a repo with a path in it", { repo: "someone/irf-backups/extra" }],
     ["no token", { token: undefined }],
     ["a blank token", { token: "  " }],
+    ["a token that is only the brackets", { token: "<>" }],
     ["a branch with a slash", { branch: "backups/2026" }],
   ] as [string, Record<string, unknown>][])("refuses %s without calling GitHub", async (_label, over) => {
     const gh = fakeGithub();
