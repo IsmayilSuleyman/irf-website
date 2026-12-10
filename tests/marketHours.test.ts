@@ -7,6 +7,7 @@ import {
   nextUsNightSessionStart,
   usClosedReason,
   usCountdown,
+  usMarketHolidays,
 } from "@/lib/marketHours";
 
 // Instants are UTC; New York is EDT (UTC-4) in August, EST (UTC-5) in
@@ -199,5 +200,70 @@ describe("usCountdown", () => {
     expect(pause.at.toISOString()).toBe("2026-12-08T02:00:00.000Z");
     const saturday = usCountdown(at("2026-12-12T15:00:00Z"));
     expect(saturday.at.toISOString()).toBe("2026-12-14T02:00:00.000Z");
+  });
+});
+
+// Holidays are computed from the exchanges' rules, not listed. The
+// expected calendars below are the ones NYSE actually published/kept.
+describe("usMarketHolidays", () => {
+  const list = (year: number) => [...usMarketHolidays(year)].sort();
+
+  it("reproduces the 2026 and 2027 calendars the module used to hard-code", () => {
+    expect(list(2026)).toEqual([
+      "2026-01-01", "2026-01-19", "2026-02-16", "2026-04-03", "2026-05-25",
+      "2026-06-19", "2026-07-03", "2026-09-07", "2026-11-26", "2026-12-25",
+    ]);
+    expect(list(2027)).toEqual([
+      "2027-01-01", "2027-01-18", "2027-02-15", "2027-03-26", "2027-05-31",
+      "2027-06-18", "2027-07-05", "2027-09-06", "2027-11-25", "2027-12-24",
+    ]);
+  });
+
+  it("matches the real calendars of past years", () => {
+    // 2021: Juneteenth was not yet an exchange holiday; July 4 (Sunday)
+    // moved to Monday, Christmas (Saturday) to Friday.
+    expect(list(2021)).toEqual([
+      "2021-01-01", "2021-01-18", "2021-02-15", "2021-04-02", "2021-05-31",
+      "2021-07-05", "2021-09-06", "2021-11-25", "2021-12-24",
+    ]);
+    // 2022: New Year's Day fell on a Saturday and was NOT observed (Friday
+    // Dec 31 2021 traded); Juneteenth and Christmas (Sundays) moved to Monday.
+    expect(list(2022)).toEqual([
+      "2022-01-17", "2022-02-21", "2022-04-15", "2022-05-30", "2022-06-20",
+      "2022-07-04", "2022-09-05", "2022-11-24", "2022-12-26",
+    ]);
+    // 2023: New Year's Day (Sunday) moved to Monday Jan 2.
+    expect(list(2023)).toEqual([
+      "2023-01-02", "2023-01-16", "2023-02-20", "2023-04-07", "2023-05-29",
+      "2023-06-19", "2023-07-04", "2023-09-04", "2023-11-23", "2023-12-25",
+    ]);
+    expect(list(2025)).toEqual([
+      "2025-01-01", "2025-01-20", "2025-02-17", "2025-04-18", "2025-05-26",
+      "2025-06-19", "2025-07-04", "2025-09-01", "2025-11-27", "2025-12-25",
+    ]);
+  });
+
+  it("keeps going past the end of the old list", () => {
+    // 2028: New Year's Day is a Saturday again — nine holidays.
+    expect(list(2028)).toEqual([
+      "2028-01-17", "2028-02-21", "2028-04-14", "2028-05-29", "2028-06-19",
+      "2028-07-04", "2028-09-04", "2028-11-23", "2028-12-25",
+    ]);
+  });
+
+  it("finds Good Friday at both ends of Easter's range", () => {
+    expect(usMarketHolidays(2035).has("2035-03-23")).toBe(true); // Easter Mar 25
+    expect(usMarketHolidays(2038).has("2038-04-23")).toBe(true); // Easter Apr 25
+  });
+
+  it("drives the session clock in years the list never covered", () => {
+    // Thanksgiving 2028 (Thu Nov 23), 10:00 EST.
+    expect(currentUsSession(at("2028-11-23T15:00:00Z"))).toBe("closed");
+    expect(usClosedReason(at("2028-11-23T15:00:00Z"))).toBe("holiday");
+    // Good Friday 2029 (Mar 30), 11:00 EDT.
+    expect(currentUsSession(at("2029-03-30T15:00:00Z"))).toBe("closed");
+    // Fri Dec 31 2027 trades: New Year's Day 2028 is the unobserved Saturday.
+    expect(currentUsSession(at("2027-12-31T15:00:00Z"))).toBeNull();
+    expect(isUsMarketOpen(at("2027-12-31T15:00:00Z"))).toBe(true);
   });
 });
