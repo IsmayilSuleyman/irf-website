@@ -160,13 +160,17 @@ export function parseDestination(raw: string | null | undefined): BackupDestinat
 
 type GithubDest = { repo: string; branch: string; token: string };
 
+// A value pasted between the angle brackets of an example ("<token>") keeps
+// them, and GitHub then answers "Bad credentials" to a token that is right.
+// No repository name, token or branch accepted below contains "<" or ">",
+// so they are dropped instead of sent.
+const plain = (value: unknown): string =>
+  typeof value === "string" ? value.replace(/[<>]/g, "").trim() : "";
+
 function githubDest(dest: BackupDestination): GithubDest {
-  const repo = typeof dest.repo === "string" ? dest.repo.trim() : "";
-  const token = typeof dest.token === "string" ? dest.token.trim() : "";
-  const branch =
-    typeof dest.branch === "string" && dest.branch.trim()
-      ? dest.branch.trim()
-      : "main";
+  const repo = plain(dest.repo);
+  const token = plain(dest.token);
+  const branch = plain(dest.branch) || "main";
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
     throw new BackupError("destination: 'repo' must look like \"owner/name\"");
   }

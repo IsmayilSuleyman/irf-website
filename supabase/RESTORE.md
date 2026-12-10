@@ -219,13 +219,19 @@ replaced):
    - Repository permissions: **Contents: Read and write**. Nothing else.
    - Expiration: **No expiration**. GitHub deletes a token that has not been
      used for a year; the nightly backup uses this one every day.
-3. Store both in the Vault, in the Supabase SQL editor:
+3. Store both in the Vault, in the Supabase SQL editor. Replace
+   `OWNER/REPOSITORY` and `TOKEN` with your own and leave every other
+   character, the quotes included, as it is. The result looks like
+   `"repo":"someone/site-backups"` and `"token":"github_pat_11AB..."`:
 
    ```sql
    select vault.create_secret(
-     '{"kind":"github","repo":"<owner>/<repository>","branch":"main","token":"<token>"}',
+     '{"kind":"github","repo":"OWNER/REPOSITORY","branch":"main","token":"TOKEN"}',
      'backup-destination', 'Where /api/backup writes; see supabase/RESTORE.md');
    ```
+
+4. Make a backup at once ("Run a backup now") and read its line in the log.
+   That is the only real test of the three steps above.
 
 To replace the token, or to point the backup at another repository, change
 the secret. No deploy is needed; the route reads it on every run.
@@ -233,7 +239,7 @@ the secret. No deploy is needed; the route reads it on every run.
 ```sql
 select vault.update_secret(
   (select id from vault.secrets where name = 'backup-destination'),
-  '{"kind":"github","repo":"<owner>/<repository>","branch":"main","token":"<token>"}');
+  '{"kind":"github","repo":"OWNER/REPOSITORY","branch":"main","token":"TOKEN"}');
 ```
 
 What the reason in a failure notice means:
