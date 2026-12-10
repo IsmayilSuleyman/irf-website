@@ -30,6 +30,9 @@ export function batchMajorityState(
 
 type PrintFields = Pick<
   ExtendedQuote,
+  | "marketState"
+  | "regularMarketPrice"
+  | "regularMarketPreviousClose"
   | "regularMarketTimeMs"
   | "preMarketPrice"
   | "preMarketTimeMs"
@@ -37,6 +40,8 @@ type PrintFields = Pick<
   | "postMarketTimeMs"
   | "overnightPrice"
   | "overnightTimeMs"
+  | "fulldayChange"
+  | "fulldayChangePercent"
 >;
 
 /** One extended-hours print: the price and when it traded (null when
@@ -45,6 +50,55 @@ export type SessionPrint = { price: number; timeMs: number | null };
 
 const usable = (price: number | null): price is number =>
   price != null && Number.isFinite(price) && price > 0;
+
+/** Same price up to float noise: Yahoo's change fields are float32-ish
+ *  (−5.5899963 for −5.59), so a price re-derived from them is a hair off. */
+function samePrice(a: number, b: number): boolean {
+  return Math.abs(a - b) <= Math.max(0.0001, Math.abs(b) * 1e-6);
+}
+
+/** How far (relative) the base recovered from Yahoo's full-day move may sit
+ *  from the close it should be. Float noise is ~1e-7; a different base —
+ *  Yahoo changing what it measures from — is a whole day's move. */
+const FULLDAY_BASE_TOLERANCE = 0.0005;
+
+/**
+ * Yahoo's latest trade across every session (pre, regular, after-market and
+ * the night), re-derived from its "full day" move — the only place Yahoo
+ * carries night-session prices (probed 2026-12-10), with no trade time. The
+ * move is measured from the close BEFORE the current trading day, which Yahoo
+ * keeps in regularMarketPrice until that day's regular session prints (the
+ * pre-market) and in regularMarketPreviousClose after it (the night). The
+ * base is recovered from the percent and must match one of the two;
+ * otherwise Yahoo has changed what it measures and the figure is ignored.
+ * Null when absent, or flat (a zero move can't be checked).
+ */
+export function fulldayPriceOf(q: PrintFields): number | null {
+  const change = q.fulldayChange;
+  const pct = q.fulldayChangePercent;
+  if (change == null || pct == null || !Number.isFinite(change) || !Number.isFinite(pct)) {
+    return null;
+  }
+  if (change === 0 || pct === 0) return null;
+  const base = change / (pct / 100);
+  let close: number | null = null;
+  let closest = FULLDAY_BASE_TOLERANCE;
+  for (const c of [q.regularMarketPreviousClose, q.regularMarketPrice]) {
+    if (!usable(c)) continue;
+    const off = Math.abs(base / c - 1);
+    if (off <= closest) {
+      closest = off;
+      close = c;
+    }
+  }
+  if (close == null) return null;
+  const price = close + change;
+  return usable(price) ? price : null;
+}
+
+/** Yahoo states with a live session of their own: their prices are in that
+ *  session's fields, and the full-day figure just mirrors them. */
+const LIVE_STATES = new Set(["PRE", "REGULAR", "POST"]);
 
 /**
  * True when a print came after the quote's last regular-session print
@@ -61,9 +115,17 @@ function sinceClose(q: PrintFields, timeMs: number | null): boolean {
 
 /**
  * The quote's print from the running (or just-ended) night session, or
- * null: newer than the last 20:00 ET. Yahoo sends it in its overnight
- * (extendedMarket*) fields; an after-market field stamped after 20:00 is a
- * night print too — the after-market itself ends at 20:00.
+ * null. In order of trust:
+ * - a print stamped after the last 20:00 ET: Yahoo's overnight
+ *   (extendedMarket*) fields, or an after-market field stamped after 20:00
+ *   (the after-market itself ends then);
+ * - Yahoo's full-day price (fulldayPriceOf), untimed, once it has moved
+ *   away from the symbol's after-market close — what Yahoo actually sends
+ *   tonight. Only a symbol WITH a fresh after-market print qualifies: the
+ *   full-day figure skips the 16:00 closing auction, so for a symbol that
+ *   didn't trade after hours it can be the last trade BEFORE the auction —
+ *   a day price, not a night one. And only while the quote is off-hours:
+ *   in a live pre/regular/post session the figure is that session's price.
  */
 export function nightPrintOf(
   q: PrintFields,
@@ -75,6 +137,19 @@ export function nightPrintOf(
   }
   if (usable(q.postMarketPrice) && q.postMarketTimeMs != null && q.postMarketTimeMs > evening) {
     return { price: q.postMarketPrice, timeMs: q.postMarketTimeMs };
+  }
+  if (q.marketState != null && LIVE_STATES.has(q.marketState)) return null;
+  const afterMarketClose =
+    usable(q.postMarketPrice) &&
+    q.postMarketTimeMs != null &&
+    q.regularMarketTimeMs != null &&
+    q.postMarketTimeMs > q.regularMarketTimeMs
+      ? q.postMarketPrice
+      : null;
+  if (afterMarketClose == null) return null;
+  const fullday = fulldayPriceOf(q);
+  if (fullday != null && !samePrice(fullday, afterMarketClose)) {
+    return { price: fullday, timeMs: null };
   }
   return null;
 }
@@ -117,15 +192,14 @@ export function sessionPriceOf(
  * The session this batch should actually be read with right now: the
  * wall-clock session, confirmed by the quotes. Pre/post need the batch's
  * majority marketState to agree; the night session needs at least one
- * print from tonight (until the first one arrives, or if Yahoo sends none,
- * the after-market close simply holds — "closed"). A pre window whose
- * quotes haven't flipped yet (04:00 ET boundary) rides the night session
- * that just ended, else the after-market close. Null means no extended
- * pricing applies (regular session, or a post window whose quotes
- * disagree).
+ * print from tonight (nightPrintOf — until the first one arrives, the
+ * after-market close simply holds: "closed"). A pre window whose quotes
+ * haven't flipped yet (04:00 ET boundary) rides the night session that just
+ * ended, else the after-market close. Null means no extended pricing
+ * applies (regular session, or a post window whose quotes disagree).
  */
 export function effectiveSessionMode(
-  quotes: (PrintFields & Pick<ExtendedQuote, "marketState">)[],
+  quotes: PrintFields[],
   now = new Date(),
 ): ExtendedMode | null {
   const expected = currentUsSession(now);

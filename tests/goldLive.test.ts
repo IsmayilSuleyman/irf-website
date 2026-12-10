@@ -32,6 +32,8 @@ const quote = (over: Partial<ExtendedQuote>): ExtendedQuote => ({
   overnightPrice: null,
   overnightChangePercent: null,
   overnightTimeMs: null,
+  fulldayChange: null,
+  fulldayChangePercent: null,
   ...over,
 });
 
@@ -64,6 +66,20 @@ describe("goldLiveQuoteOf", () => {
       priceUsd: 71.1,
       mode: "overnight",
     });
+  });
+  it("reads tonight's price from Yahoo's full-day move (what Yahoo actually sends)", () => {
+    const q = quote({
+      marketState: "PREPRE",
+      regularMarketTimeMs: Date.parse("2026-12-01T21:00:00Z"), // Tue 16:00 ET
+      postMarketPrice: 70.9,
+      postMarketTimeMs: Date.parse("2026-12-02T00:59:00Z"), // Tue 19:59 ET
+      // Tonight's last trade 70.6, measured from Monday's 70 close.
+      fulldayChange: 0.6,
+      fulldayChangePercent: (0.6 / 70) * 100,
+    });
+    const live = goldLiveQuoteOf(q, OVERNIGHT);
+    expect(live?.mode).toBe("overnight");
+    expect(live?.priceUsd).toBeCloseTo(70.6, 10);
   });
   it("holds the after-market close until GLDM trades tonight, and while closed", () => {
     const q = quote({ marketState: "POSTPOST", postMarketPrice: 70.9 });

@@ -2,6 +2,17 @@ import YahooFinance from "yahoo-finance2";
 
 const yahooFinance = new YahooFinance({ suppressNotices: ["yahooSurvey"] });
 
+// Quotes get a client of their own: they ask Yahoo for fulldayChange(Percent),
+// which yahoo-finance2's schema doesn't list. validateOptions:false (per call)
+// lets the names through; logOptionsErrors:false keeps the schema complaint —
+// a ~200 KB dump — out of the logs on every call. Only the quote module needs
+// Yahoo's crumb, so the second client costs no extra handshake, and the chart
+// calls above keep full validation logging.
+const yahooQuotes = new YahooFinance({
+  suppressNotices: ["yahooSurvey"],
+  validation: { logOptionsErrors: false },
+});
+
 // Extended-hours (pre/after-market and night-session) quotes from Yahoo
 // Finance for the Watchlist symbols. Yahoo has no official API;
 // yahoo-finance2 handles the cookie/crumb dance for the quote endpoint.
@@ -22,14 +33,21 @@ export type ExtendedQuote = {
    *  may be hours old on a weekend. Null when Yahoo omits it. */
   preMarketTimeMs: number | null;
   postMarketTimeMs: number | null;
-  /** The night-session print (23/5: 21:00–04:00 ET), from Yahoo's
-   *  extendedMarket* fields — absent outside the night session when last
-   *  probed. Null whenever Yahoo omits them, in which case the night
-   *  session simply holds the after-market close. sessionPricing.
-   *  nightPrintOf decides whether a print belongs to the current night. */
+  /** Yahoo's extendedMarket* fields — documented by yahoo-finance2 as the
+   *  current extended session, but never populated when probed (night of
+   *  2026-12-09/10). Kept so a timestamped night print is picked up if Yahoo
+   *  starts sending one. sessionPricing.nightPrintOf decides whether a print
+   *  belongs to the current night. */
   overnightPrice: number | null;
   overnightChangePercent: number | null;
   overnightTimeMs: number | null;
+  /** Yahoo's "full day" move: its latest trade across every session (pre,
+   *  regular, after-market, night) minus the close before the current
+   *  trading day, and that move in percent. Undocumented and untimed, but
+   *  the only place Yahoo carries night-session prices (probed 2026-12-10).
+   *  Read through sessionPricing.fulldayPriceOf, which checks the base. */
+  fulldayChange: number | null;
+  fulldayChangePercent: number | null;
 };
 
 // Sheet symbols are free-form ("nvda", "OPEN", "BATS:DRAM", "BRK.B"); Yahoo
@@ -161,11 +179,13 @@ export async function getIndexSnapshot(
 }
 
 // Everything ExtendedQuote reads, requested by name so the newer
-// night-session (extendedMarket*) fields are asked for explicitly rather
-// than left to Yahoo's default set. Yahoo keeps a session's fields in the
-// quote after it ends (this morning's pre-market during the after-market,
-// yesterday's after-market during the pre-market), which is why
-// lib/sessionPricing only trusts prints newer than the close.
+// night-session fields are asked for explicitly rather than left to Yahoo's
+// default set. Yahoo keeps a session's fields in the quote after it ends
+// (this morning's pre-market during the after-market, yesterday's
+// after-market during the pre-market), which is why lib/sessionPricing only
+// trusts prints newer than the close. fulldayChange must be NAMED to come
+// back live: without it Yahoo still sends fullday*, but frozen at the
+// after-market close.
 const QUOTE_FIELDS = [
   "symbol",
   "marketState",
@@ -181,6 +201,8 @@ const QUOTE_FIELDS = [
   "extendedMarketPrice",
   "extendedMarketChangePercent",
   "extendedMarketTime",
+  "fulldayChange",
+  "fulldayChangePercent",
 ] as const;
 
 /** Fetch quotes for many symbols in one call; keyed by Yahoo symbol. */
@@ -193,10 +215,11 @@ export async function getExtendedQuotes(
 
   // validateResult: false — Yahoo adds/renames fields often; we only read a
   // handful of well-established ones and coerce them defensively.
-  const results = (await yahooFinance.quote(
+  // validateOptions: false — fullday* aren't in yahoo-finance2's field list.
+  const results = (await yahooQuotes.quote(
     unique,
     { fields: [...QUOTE_FIELDS] },
-    { validateResult: false },
+    { validateResult: false, validateOptions: false },
   )) as unknown as Array<Record<string, unknown>>;
 
   for (const q of results ?? []) {
@@ -217,6 +240,8 @@ export async function getExtendedQuotes(
       overnightPrice: numOrNull(q.extendedMarketPrice),
       overnightChangePercent: numOrNull(q.extendedMarketChangePercent),
       overnightTimeMs: epochMsOrNull(q.extendedMarketTime),
+      fulldayChange: numOrNull(q.fulldayChange),
+      fulldayChangePercent: numOrNull(q.fulldayChangePercent),
     });
   }
   return map;
