@@ -21,17 +21,23 @@
 -- export never needs editing.
 --
 -- auth.users / auth.identities are exported with a fixed column
--- list (the login, the password hash, the names, ban/delete state,
--- the Google identity) because sixteen tables carry user ids; the
--- one-time tokens and the sessions are left out.
+-- list (the login e-mail, the names, ban/delete state, the Google
+-- identity) because sixteen tables carry user ids. Password hashes
+-- are left out on purpose (the owner's decision, 2026-12-10): the
+-- backup then holds nothing that could be cracked, and after a full
+-- restore passwords are set again by hand while Google sign-in
+-- keeps working. One-time tokens and sessions are left out too.
 --
 -- Live setup, applied once outside this migration (the job carries
 -- the deployment URL; the bearer is generated inside the database
 -- and never leaves it):
 --   select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'),
 --                              'backup-cron-bearer', 'Bearer for the daily backup cron');
---   select vault.create_secret('<destination json>', 'backup-destination',
---                              'Where /api/backup writes; see supabase/RESTORE.md');
+--   -- a private GitHub repository and a token for it alone; typed by
+--   -- the owner in the SQL editor, see supabase/RESTORE.md
+--   select vault.create_secret(
+--     '{"kind":"github","repo":"<owner>/<repository>","branch":"main","token":"<token>"}',
+--     'backup-destination', 'Where /api/backup writes; see supabase/RESTORE.md');
 --   select cron.schedule('irf-backup', '10 1,3,5 * * *', $cron$
 --     select net.http_get(
 --       url := 'https://<deployment>/api/backup',
@@ -84,14 +90,17 @@ declare
   -- stays small enough to paste anywhere.
   c_chunk_chars constant int := 200000;
   c_users_cols constant text[] := array[
-    'instance_id', 'id', 'aud', 'role', 'email', 'encrypted_password',
+    'instance_id', 'id', 'aud', 'role', 'email',
     'email_confirmed_at', 'last_sign_in_at', 'raw_app_meta_data',
     'raw_user_meta_data', 'is_super_admin', 'created_at', 'updated_at',
     'banned_until', 'deleted_at', 'is_sso_user', 'is_anonymous'];
-  -- GoTrue reads these as plain strings and fails on NULL, so a
-  -- restored login gets '' — the live one-time tokens are not exported.
+  -- Never exported: the password hash and the live one-time tokens.
+  -- A restored login gets '' in their place, not NULL — Supabase
+  -- Auth reads the token columns as plain strings and fails on NULL.
+  -- An empty hash matches no password.
   c_users_blank constant text[] := array[
-    'confirmation_token', 'recovery_token', 'email_change_token_new', 'email_change'];
+    'encrypted_password', 'confirmation_token', 'recovery_token',
+    'email_change_token_new', 'email_change'];
   c_ident_cols constant text[] := array[
     'id', 'provider_id', 'user_id', 'identity_data', 'provider',
     'last_sign_in_at', 'created_at', 'updated_at'];

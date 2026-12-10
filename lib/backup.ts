@@ -149,9 +149,179 @@ export function parseDestination(raw: string | null | undefined): BackupDestinat
   return parsed as BackupDestination;
 }
 
+// ---------------------------------------------------------------------------
+// Destination: a private GitHub repository, separate from the site's own
+// (public) one. The Vault secret reads
+//   {"kind":"github","repo":"owner/name","branch":"main","token":"github_pat_…"}
+// Every backup is one commit that replaces the three files at the repository
+// root, so the newest commit is last night and the history is every night
+// before it. Setup and token: supabase/RESTORE.md.
+// ---------------------------------------------------------------------------
+
+type GithubDest = { repo: string; branch: string; token: string };
+
+function githubDest(dest: BackupDestination): GithubDest {
+  const repo = typeof dest.repo === "string" ? dest.repo.trim() : "";
+  const token = typeof dest.token === "string" ? dest.token.trim() : "";
+  const branch =
+    typeof dest.branch === "string" && dest.branch.trim()
+      ? dest.branch.trim()
+      : "main";
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) {
+    throw new BackupError("destination: 'repo' must look like \"owner/name\"");
+  }
+  if (!/^[A-Za-z0-9_.-]+$/.test(branch)) {
+    throw new BackupError("destination: 'branch' is not a plain branch name");
+  }
+  if (!token) {
+    throw new BackupError("destination: 'token' is missing");
+  }
+  return { repo, branch, token };
+}
+
+/** The id git gives a file's content: sha1("blob <byte count>\0" + bytes). */
+export function gitBlobSha(content: string): string {
+  const bytes = Buffer.from(content, "utf8");
+  return createHash("sha1")
+    .update(`blob ${bytes.length}\0`)
+    .update(bytes)
+    .digest("hex");
+}
+
+// One GitHub REST call. Errors name the step and GitHub's own message; the
+// token travels in a header and never reaches a message.
+async function github<T>(
+  dest: GithubDest,
+  step: string,
+  method: "GET" | "POST" | "PATCH",
+  path: string,
+  body?: unknown,
+): Promise<T | null> {
+  let res: Response;
+  try {
+    res = await fetch(`https://api.github.com/repos/${dest.repo}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${dest.token}`,
+        Accept: "application/vnd.github+json",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "User-Agent": "nightly-backup",
+        ...(body === undefined ? {} : { "Content-Type": "application/json" }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(20_000),
+      cache: "no-store",
+    });
+  } catch (err) {
+    // Only the kind of failure: the error's own text may quote the request.
+    const timedOut = err instanceof Error && err.name === "TimeoutError";
+    throw new BackupError(
+      `github: ${step}: ${timedOut ? "no answer within 20 s" : "GitHub could not be reached"}`,
+    );
+  }
+  const json = (await res.json().catch(() => null)) as
+    | (T & { message?: unknown })
+    | null;
+  if (!res.ok) {
+    const message =
+      typeof json?.message === "string" ? ` ${json.message.slice(0, 120)}` : "";
+    throw new BackupError(`github: ${step}: HTTP ${res.status}${message}`);
+  }
+  return json;
+}
+
+type GitRef = { object?: { sha?: string } };
+type GitSha = { sha?: string };
+type GitCommit = { sha?: string; tree?: { sha?: string } };
+type GitTree = { tree?: { path?: string; sha?: string }[] };
+
+const storeInGithub: Adapter = async (raw, files, summary) => {
+  const dest = githubDest(raw);
+
+  // Data must never land in a public repository, whatever the secret says.
+  const repo = await github<{ private?: boolean }>(dest, "open the repository", "GET", "");
+  if (repo?.private !== true) {
+    throw new BackupError(
+      "github: the repository is not private; refusing to put the backup there",
+    );
+  }
+
+  const ref = await github<GitRef>(
+    dest,
+    `read branch ${dest.branch}`,
+    "GET",
+    `/git/ref/heads/${dest.branch}`,
+  );
+  const parent = ref?.object?.sha;
+  const parentCommit = parent
+    ? await github<GitCommit>(dest, "read the last commit", "GET", `/git/commits/${parent}`)
+    : null;
+  const baseTree = parentCommit?.tree?.sha;
+  if (!parent || !baseTree) {
+    throw new BackupError(`github: branch ${dest.branch} could not be read`);
+  }
+
+  // Upload each file. GitHub answers with the id it derived from the bytes
+  // it stored; it must be the id git derives from the bytes we sent.
+  const tree: { path: string; mode: "100644"; type: "blob"; sha: string }[] = [];
+  for (const f of files) {
+    const want = gitBlobSha(f.content);
+    const blob = await github<GitSha>(dest, `upload ${f.path}`, "POST", "/git/blobs", {
+      content: Buffer.from(f.content, "utf8").toString("base64"),
+      encoding: "base64",
+    });
+    if (blob?.sha !== want) {
+      throw new BackupError(`github: ${f.path} was stored with different content`);
+    }
+    tree.push({ path: f.path, mode: "100644", type: "blob", sha: want });
+  }
+
+  const newTree = await github<GitSha>(dest, "create the tree", "POST", "/git/trees", {
+    base_tree: baseTree,
+    tree,
+  });
+  const warned = summary.warnings.length
+    ? `\n\nWarnings:\n${summary.warnings.map((w) => `- ${w}`).join("\n")}`
+    : "";
+  const commit = await github<GitSha>(dest, "create the commit", "POST", "/git/commits", {
+    message: `Backup ${summary.takenAt}: ${summary.rows} rows, ${summary.tables} tables${
+      warned && ", WITH WARNINGS"
+    }${warned}`,
+    tree: newTree?.sha,
+    parents: [parent],
+  });
+  if (!commit?.sha) {
+    throw new BackupError("github: the commit was not created");
+  }
+  await github(dest, `move branch ${dest.branch}`, "PATCH", `/git/refs/heads/${dest.branch}`, {
+    sha: commit.sha,
+    force: false,
+  });
+
+  // Read back what the branch serves now.
+  const head = await github<GitRef>(
+    dest,
+    `re-read branch ${dest.branch}`,
+    "GET",
+    `/git/ref/heads/${dest.branch}`,
+  );
+  if (head?.object?.sha !== commit.sha) {
+    throw new BackupError(`github: branch ${dest.branch} does not point at the new commit`);
+  }
+  const served = await github<GitTree>(dest, "re-read the files", "GET", `/git/trees/${dest.branch}`);
+  for (const f of files) {
+    const entry = (served?.tree ?? []).find((e) => e.path === f.path);
+    if (entry?.sha !== gitBlobSha(f.content)) {
+      throw new BackupError(`github: ${f.path} on the branch is not what was sent`);
+    }
+  }
+
+  return `github:${dest.repo}@${commit.sha.slice(0, 7)}`;
+};
+
 // One adapter per destination kind. An adapter stores the files, reads back
 // enough to prove the copy is byte-identical, and answers where it put them.
-const ADAPTERS: Record<string, Adapter> = {};
+const ADAPTERS: Record<string, Adapter> = { github: storeInGithub };
 
 export async function storeBackup(
   dest: BackupDestination,

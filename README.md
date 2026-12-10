@@ -137,7 +137,7 @@ After login, the shared portal lands on `/portal`, where the user can open eithe
 
 ## 8. Backups and restore
 
-The database is backed up every night to a place outside Supabase, and its
+The database is backed up every night to a private GitHub repository, and its
 whole schema is kept in `supabase/schema_baseline.sql`. What is saved, how to
 check it and how to get the database back: [`supabase/RESTORE.md`](supabase/RESTORE.md).
 

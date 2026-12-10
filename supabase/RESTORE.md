@@ -9,19 +9,21 @@ how to get the database back.
 | Piece | What it is |
 |---|---|
 | `supabase/schema_baseline.sql` | The whole schema as one script: tables, constraints, indexes, functions, triggers, policies, grants, the storage bucket row and the pg_cron jobs. Generated from the live catalog by `private.schema_baseline()`, not written by hand. No rows, no secret values. |
-| Daily backup | pg_cron job `irf-backup` calls `/api/backup` at 01:10, 03:10 and 05:10 UTC. The first run of the day that succeeds stores three files outside Supabase; the later firings see that and return at once, so they are free retries. |
+| Daily backup | pg_cron job `irf-backup` calls `/api/backup` at 01:10, 03:10 and 05:10 UTC. The first run of the day that succeeds commits three files to a private GitHub repository (see "The backup destination"); the later firings see that and return at once, so they are free retries. |
 | `schema.sql` (in every backup) | `private.schema_baseline()` as of that night. Always at least as new as the file in this repository. |
 | `data.sql` (in every backup) | A restore script: every row of every table that cannot be recreated, parents before children, one statement per line. |
 | `manifest.json` (in every backup) | When it was taken, rows per table, what was left out, and a SHA-256 of the two scripts. |
 
 **In the backup:** every table in `public` and `private` that is not marked as
 skipped, plus the logins: `auth.users` and `auth.identities` with a fixed
-column list (email, password hash, names, ban/delete state, the Google
-identity). One-time tokens and sessions are not exported, so after a restore
-everyone signs in again with the password or Google account they already have.
+column list (e-mail, names, ban/delete state, the Google identity).
 
 **Not in the backup, on purpose:**
 
+- Password hashes, one-time tokens and sessions. A restored login has no
+  password: Google sign-in works as before, and a password is set again by
+  hand (case 2, step 7). This was chosen so that a copy of the backup holds
+  nothing that can be cracked.
 - `public.fund_minute_snapshots` and `public.extended_hours_history`: refilled
   every minute and pruned on their own. The charts built from them start empty
   after a restore and fill up again.
@@ -61,9 +63,23 @@ select run_at, ok, detail from private.backup_runs order by id desc limit 10;
 ```
 
 One `ok = true` row per day is the healthy state. The `detail` of a good run
-says how many rows went where.
+says how many rows went where. If it ends in `WARNINGS: ...`, the backup was
+stored but something in it is degraded (for example a login column that a
+Supabase upgrade removed); the same warning is in that night's commit message
+and in `manifest.json`.
 
-<!-- DESTINATION: where the files are and how to open them -->
+The files themselves are in the private GitHub repository named in the Vault
+secret. Its name is not written here, because this repository is public:
+
+```sql
+select decrypted_secret::jsonb ->> 'repo' as backup_repository
+from vault.decrypted_secrets where name = 'backup-destination';
+```
+
+Its newest commit is last night's backup; the commit message says when it was
+taken and how many rows it holds. Every earlier night is an earlier commit:
+open the list of commits, pick a night, choose "Browse files" and download
+`data.sql` and `schema.sql` from there.
 
 ## Run a backup now
 
@@ -93,9 +109,8 @@ transaction: if anything fails, nothing is loaded.
    of the tables you do not want to touch: those starting with
    `with ins as (insert into <table>` or
    `insert into pg_temp._irf_restore_log values ('<table>'`. Leave every other
-   line as it is. (Running the whole file is also safe, but it brings back rows
-   that were deleted on purpose since that night: dismissed notifications,
-   removed reminders, rejected registrations.)
+   line as it is. (Running the whole file is also safe, but it also brings
+   back every row that was deleted on purpose since that night.)
 3. If the table itself was dropped, recreate it first: `schema.sql` has its
    `create table`, constraints, indexes, policies and grants. Search the file
    for `public.<table>` and run those statements.
@@ -103,6 +118,8 @@ transaction: if anything fails, nothing is loaded.
    `rows_in_backup` and `rows_inserted`.
 5. A foreign-key error means the rows need a parent that is also missing:
    keep the parent table's lines too and run it again.
+6. A login that is restored this way comes back without a password. Set one
+   as in case 2, step 7.
 
 ## Restore, case 2: the project is gone
 
@@ -131,14 +148,15 @@ transaction: if anything fails, nothing is loaded.
      'minute-cron-bearer', 'Bearer for the minutely fund snapshot cron');
    select vault.create_secret(encode(extensions.gen_random_bytes(32), 'hex'),
      'backup-cron-bearer', 'Bearer for the daily backup cron');
-   -- Where the backup goes (see "The backup destination").
-   select vault.create_secret('<destination json>',
-     'backup-destination', 'Where /api/backup writes; see supabase/RESTORE.md');
    -- Must equal the Vercel environment variables of the same names.
    insert into private.app_secrets (name, value) values
      ('payment_reminder_secret', '<PAYMENT_REMINDER_SECRET from Vercel>'),
      ('market_refresh_secret',   '<MARKET_REFRESH_SECRET from Vercel>');
    ```
+
+   The third Vault secret, `backup-destination`, says where the backup goes:
+   run the statement in "The backup destination", step 3. The old token still
+   works if you kept it; otherwise make a new one there.
 5. **Point the site at the new project.** In Vercel set
    `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` to the new
    project's URL and publishable key, then redeploy. If the site's address
@@ -149,7 +167,17 @@ transaction: if anything fails, nothing is loaded.
    and e-mail settings, the Google provider (client id and secret; the new
    project has a new callback URL, which must be added in the Google Cloud
    console), Site URL and redirect URLs.
-7. **Check.** Sign in. Open the dashboard, the bank and the market. Then:
+7. **Passwords.** The backup holds no password hashes, so nobody's password
+   works yet. Whoever signs in with Google is not affected. For each of the
+   others, starting with yourself, set a password in the SQL editor and pass
+   it on privately:
+
+   ```sql
+   update auth.users
+   set encrypted_password = extensions.crypt('<new password>', extensions.gen_salt('bf', 10))
+   where email = '<their e-mail>';
+   ```
+8. **Check.** Sign in. Open the dashboard, the bank and the market. Then:
 
    ```sql
    select jobname, status, return_message, start_time
@@ -162,16 +190,56 @@ transaction: if anything fails, nothing is loaded.
 
 ## The backup destination
 
-<!-- DESTINATION: format of the Vault secret, how to make the token, how to rotate it -->
+Backups go to a private GitHub repository, separate from this (public) one.
+Every night is one commit that replaces `schema.sql`, `data.sql` and
+`manifest.json` at its root, so the history of that repository is the history
+of the database. `/api/backup` checks on every run that the repository is
+private and refuses to write if it is not.
 
-To change where backups go, or to replace the token, change the Vault secret.
-No deploy is needed; the route reads it on every run.
+Where to write, and the token that allows it, are one Vault secret named
+`backup-destination`. It exists only in the database: not in Vercel, not in
+this repository.
+
+Set it up (once; again only if the token is lost or the repository is
+replaced):
+
+1. On GitHub, create a repository. Visibility: **Private**. Add a README file
+   while creating it: the backup needs a `main` branch to commit to.
+2. Create a fine-grained personal access token (GitHub → Settings → Developer
+   settings → Personal access tokens → Fine-grained tokens):
+   - Repository access: **Only select repositories**, and select the backup
+     repository alone.
+   - Repository permissions: **Contents: Read and write**. Nothing else.
+   - Expiration: **No expiration**. GitHub deletes a token that has not been
+     used for a year; the nightly backup uses this one every day.
+3. Store both in the Vault, in the Supabase SQL editor:
+
+   ```sql
+   select vault.create_secret(
+     '{"kind":"github","repo":"<owner>/<repository>","branch":"main","token":"<token>"}',
+     'backup-destination', 'Where /api/backup writes; see supabase/RESTORE.md');
+   ```
+
+To replace the token, or to point the backup at another repository, change
+the secret. No deploy is needed; the route reads it on every run.
 
 ```sql
 select vault.update_secret(
   (select id from vault.secrets where name = 'backup-destination'),
-  '<destination json>');
+  '{"kind":"github","repo":"<owner>/<repository>","branch":"main","token":"<token>"}');
 ```
+
+What the reason in a failure notice means:
+
+| Reason | What to do |
+|---|---|
+| `HTTP 401 Bad credentials` | The token was deleted, has expired or was mistyped. Make a new one (step 2) and update the secret. |
+| `HTTP 404 Not Found` | The repository name in the secret is wrong, or the token was not given access to that repository. |
+| `HTTP 403 Resource not accessible by personal access token` | The token lacks "Contents: Read and write". |
+| `HTTP 409 Git Repository is empty` | The repository has no first commit. Add a README file to it on GitHub. |
+| `the repository is not private` | Make it private again. While it was public, anyone could have copied it. |
+| `the Vault secret 'backup-destination' is not set` | Step 3. |
+| `export: ...` | The database could not build the backup. `select private.backup_data() ->> 'rows';` in the SQL editor raises the same error with its full text. |
 
 ## Keep the baseline in the repository current
 
@@ -221,20 +289,34 @@ with stand-ins for what Supabase provides (`auth`, `storage`, `vault`, `cron`,
   again brought exactly those back.
 - A target that silently drops rows, and a target with an older schema, both
   made the script fail and left nothing behind.
+- The recipe of case 1: the script cut down to one table loaded that table
+  alone and notified nobody; with the parent rows missing as well it stopped
+  with a foreign-key error and loaded nothing.
 - The secret gates (a wrong bearer is refused; the anonymous role cannot reach
   the private functions or the run log), the once-a-day rule, the rules for
   when a failure notifies, and the watchdog.
+- No password hash and no one-time token is in the script; a restored login
+  has an empty password, and the statement of case 2, step 7 gives it a
+  bcrypt hash that verifies (checked with pgcrypto, not with Supabase Auth).
+- The GitHub destination, against an in-memory stand-in for the GitHub API
+  (`tests/backup.test.ts`): the three files land in one commit on top of the
+  earlier ones. A public repository, a refused token, an empty repository, a
+  file stored differently from what was sent and a time-out each fail with a
+  reason, never show the token, and leave the last good backup in place.
 
 Not tested:
 
+- Anything live, as of this writing: the real GitHub API with a real token,
+  pg_cron calling the deployed route, and the push about a failed backup.
+  The first live backup is the test of the first two.
 - A rebuild on a real, second Supabase project. So these are untested there:
   creating the extensions, the trigger on `auth.users`, the event trigger,
   the size limit of the SQL editor, and whether Supabase Auth accepts the
-  restored logins (password and Google).
+  restored logins (Google, and a password set as in step 7).
 - Restoring a real production backup. A real backup is checked by its row
   counts and checksums, not by loading it somewhere.
 - The pictures in the `news` bucket are not backed up at all.
 
-The safest way to close the first gap is a rehearsal: create a throwaway
-Supabase project, follow "case 2" up to step 3, sign in once, delete the
-project.
+The safest way to close the second gap is a rehearsal: create a throwaway
+Supabase project, follow case 2 (steps 1 to 3 and 7), sign in once from a
+local copy of the site pointed at it, then delete the project.

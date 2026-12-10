@@ -70,10 +70,16 @@ export async function GET(req: Request) {
     return fail(supabase, bearer, err instanceof Error ? err.message : String(err));
   }
 
+  // A warning means the copy is stored but something in it is degraded (a
+  // login column Supabase dropped, a foreign-key cycle); it stays visible in
+  // the run log and in the backup's commit message.
+  const warned = summary.warnings.length
+    ? `; WARNINGS: ${summary.warnings.join("; ")}`
+    : "";
   const { error: logError } = await supabase.rpc("backup_report", {
     p_secret: bearer,
     p_ok: true,
-    p_detail: `${summary.rows} rows, ${summary.tables} tables, ${summary.bytes} bytes -> ${where}`,
+    p_detail: `${summary.rows} rows, ${summary.tables} tables, ${summary.bytes} bytes -> ${where}${warned}`.slice(0, 500),
   });
   if (logError) {
     // The copy is stored; only its log line is missing, so the next firing
