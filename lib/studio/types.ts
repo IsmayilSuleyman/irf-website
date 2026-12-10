@@ -25,7 +25,8 @@ export type TemplateId =
   | "mix"
   | "manifest"
   | "reasons"
-  | "news";
+  | "news"
+  | "asset";
 
 export type Format = {
   id: FormatId;
@@ -97,6 +98,19 @@ export type PeriodFact = {
 
 export type SectorSlice = { name: string; pct: number };
 
+export type AssetKey = "gold" | "btc" | "sp500" | "silver";
+
+/** One of the ETFs İsmayılBank buys for holders (lib/personalAssets). */
+export type AssetFact = {
+  key: AssetKey;
+  symbol: string;
+  label: string;
+  priceUsd: number;
+  /** Daily closes in USD, oldest first, about a year. */
+  nav: NavDot[];
+  changes: Record<PeriodId, PeriodFact | null>;
+};
+
 export type FundFacts = {
   unitPrice: number;
   /** Recorded unit prices, oldest first, thinned for the wire. */
@@ -125,4 +139,6 @@ export type StudioData = {
   fund: FundFacts | null;
   liquidityPct: number | null;
   rewardAzn: number;
+  /** The purchasable assets with their live prices; empty when Yahoo is down. */
+  assets: AssetFact[];
 };

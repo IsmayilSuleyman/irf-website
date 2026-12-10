@@ -340,6 +340,23 @@ export async function getAssetRowSparks(
   return Object.fromEntries(entries);
 }
 
+/**
+ * About a year of daily closes per symbol, ascending — the poster studio's
+ * asset charts and 1-year change. Same hourly cache and 4s cut-off as the
+ * row sparks: a slow symbol is just an empty series.
+ */
+export async function getAssetYearCloses(
+  symbols: string[],
+): Promise<Record<string, DailyClose[]>> {
+  const entries = await Promise.all(
+    symbols.map(
+      async (s) =>
+        [s, await orEmptyAfterTimeout(getCachedDailyCloses(s, YEAR_DAYS + 7))] as const,
+    ),
+  );
+  return Object.fromEntries(entries);
+}
+
 export type AssetOverlayPoint = { valueAzn: number; investedAzn: number };
 
 /**

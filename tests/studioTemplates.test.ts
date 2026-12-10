@@ -8,7 +8,7 @@ import {
   firstTemplate,
   templatesFor,
 } from "@/lib/studio/templates";
-import type { NavDot, StudioData, TemplateId } from "@/lib/studio/types";
+import type { AssetFact, NavDot, StudioData, TemplateId } from "@/lib/studio/types";
 
 const NBSP = " ";
 const LOOK = { style: "light", motif: "mark" } as const;
@@ -21,6 +21,20 @@ const NAV: NavDot[] = [
   { d: "2026-11-01", p: 32 },
   { d: "2026-12-01", p: 30 },
 ];
+
+const GOLD_NAV: NavDot[] = [
+  { d: "2025-11-28", p: 50 },
+  { d: "2026-06-01", p: 55 },
+  { d: "2026-12-01", p: 60 },
+];
+const asset = (key: AssetFact["key"], label: string, symbol: string, nav: NavDot[], price: number): AssetFact => ({
+  key,
+  label,
+  symbol,
+  priceUsd: price,
+  nav,
+  changes: navChanges(nav, price, "2026-12-01"),
+});
 
 const DATA: StudioData = {
   asOfIso: "2026-12-01",
@@ -44,6 +58,10 @@ const DATA: StudioData = {
   },
   liquidityPct: 74.6,
   rewardAzn: 0.1,
+  assets: [
+    asset("gold", "Qızıl", "GLDM", GOLD_NAV, 60),
+    asset("btc", "Bitcoin", "IBIT", [{ d: "2025-11-28", p: 50 }, { d: "2026-12-01", p: 40 }], 40),
+  ],
 };
 
 // The live data with everything optional missing: the Sheet is down, no
@@ -53,6 +71,7 @@ const BARE: StudioData = {
   bonds: [],
   fund: null,
   liquidityPct: null,
+  assets: [],
 };
 
 const values = (template: TemplateId, data = DATA, brand: "irf" | "bank" = "bank") =>
@@ -220,5 +239,49 @@ describe("drafts", () => {
     expect(
       buildSpec(DATA, "bank", "deposit", LOOK, EMPTY_SLOT, "ismayilbank.az").values.url,
     ).toBe("ismayilbank.az");
+  });
+});
+
+describe("Aktivlər posters", () => {
+  it("opens on gold, with its yearly change and price in manat", () => {
+    const v = values("asset");
+    expect(v.asset).toBe("gold");
+    expect(v.eyebrow).toBe("Qızıl");
+    expect(v.figure).toBe("+20%");
+    expect(v.figureLabel).toBe("Son 1 il");
+    expect(v.caption).toBe(`GLDM · 1 pay = 102,00${NBSP}₼`);
+    expect(v.badge).toBe("1 ₼-dən");
+    expect(v.sub).toContain("1 ₼-dən, komissiyasız");
+    expect(v.legal).toContain("depozit balansına daxil deyil");
+  });
+
+  it("never dresses a fall up as a gain", () => {
+    const btc = buildSpec(DATA, "bank", "asset", LOOK, { ...EMPTY_SLOT, variant: "btc" }).values;
+    // Down over the year: the poster shows the price, not the change.
+    expect(btc.figure).toBe(`68,00${NBSP}₼`);
+    expect(btc.figureLabel).toBe("1 IBIT payı");
+    for (const idea of TEMPLATES.asset.ideas(DATA, "bank", "btc")) {
+      expect(idea.sub).not.toMatch(/artıb|azalıb|%/);
+    }
+  });
+
+  it("boasts only about a rise, and names its period", () => {
+    const ideas = TEMPLATES.asset.ideas(DATA, "bank", "gold");
+    expect(ideas.some((i) => i.sub.startsWith("Son 1 ildə qiyməti 20% artıb."))).toBe(true);
+  });
+
+  it("offers every asset plus all of them together", () => {
+    expect(TEMPLATES.asset.variants?.(DATA, "bank")?.items.map((i) => i.id)).toEqual([
+      "gold",
+      "btc",
+      "all",
+    ]);
+    const all = buildSpec(DATA, "bank", "asset", LOOK, { ...EMPTY_SLOT, variant: "all" }).values;
+    expect(all.asset).toBe("all");
+    expect(all.sub).toContain("Qızıl, Bitcoin");
+  });
+
+  it("is switched off when no prices came back", () => {
+    expect(TEMPLATES.asset.available(BARE)).toBe(false);
   });
 });

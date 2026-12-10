@@ -1,12 +1,15 @@
 import type { ProductTerm } from "@/lib/bankTermsData";
 import { sectorColor } from "@/lib/sectorColors";
+import { USD_TO_AZN } from "@/lib/portfolio";
 import {
   OTHER_SECTOR,
   azDate,
+  azn,
   creditRows,
   looseNumber,
   ratePct,
   sampleTerms,
+  signedPct,
   upperAz,
   type RateRow,
 } from "@/lib/studio/facts";
@@ -35,7 +38,11 @@ import {
   type Rect,
 } from "@/lib/studio/paint";
 import type {
+  AssetFact,
+  AssetKey,
   Brand,
+  NavDot,
+  PeriodFact,
   PeriodId,
   SectorSlice,
   StudioData,
@@ -625,12 +632,9 @@ export function trustArt(g: GEnv): void {
 
 // ── İsmayıl Rifah Fondu ──────────────────────────────────────────────────
 
-/** The recorded unit price over the chosen period. */
-function navChart(g: GEnv, r: Rect): void {
-  const { ctx, pal, data, v } = g;
-  const fund = data.fund;
-  const from = fund?.changes[(v.period as PeriodId) || "y1"]?.fromIso;
-  const pts = fund ? (from ? fund.nav.filter((p) => p.d >= from) : fund.nav) : [];
+/** A price series over the chosen period, as an area line. */
+function navChart(g: GEnv, r: Rect, pts: NavDot[]): void {
+  const { ctx, pal } = g;
   const dateSize = clamp(r.h * 0.075, 21, 26);
   const plot: Rect = { x: r.x, y: r.y + 12, w: r.w, h: r.h - dateSize * 2.3 - 12 };
   if (pts.length < 2 || plot.h < 20) {
@@ -709,11 +713,22 @@ function navChart(g: GEnv, r: Rect): void {
   });
 }
 
+/** The points of `nav` since the period's reference day. */
+function since(
+  nav: NavDot[],
+  changes: Record<PeriodId, PeriodFact | null> | undefined,
+  period: string | undefined,
+): NavDot[] {
+  const from = changes?.[(period as PeriodId) || "y1"]?.fromIso;
+  return from ? nav.filter((p) => p.d >= from) : nav;
+}
+
 export function growthArt(g: GEnv): void {
   const inner = panel(g);
   const [a, b] = split(inner, 0.4, 0.42);
   heroFigure(g, a, isWide(inner) ? "left" : "center");
-  navChart(g, b);
+  const fund = g.data.fund;
+  navChart(g, b, fund ? since(fund.nav, fund.changes, g.v.period) : []);
 }
 
 /** One İRF pay as a ticket with a tear-off stub. */
@@ -1313,4 +1328,177 @@ export function newsArt(g: GEnv): void {
   ctx.scale(bk, bk);
   bubble(pal.dark ? "rgba(0,0,0,0.55)" : "rgba(15,23,42,0.30)");
   ctx.restore();
+}
+
+// ── Aktivlər (the ETFs İsmayılBank buys for holders) ─────────────────────
+
+/** Each asset's own colour pair, deep → bright, for its emblem. */
+const ASSET_TONE: Record<AssetKey, [string, string]> = {
+  gold: ["#b7791f", "#f6c344"],
+  btc: ["#d9730d", "#f7a440"],
+  sp500: ["#1d3d92", "#4f83f1"],
+  silver: ["#6b7280", "#d1d5db"],
+};
+
+/** A round coin with the asset's mark on it, centred on (cx, cy). */
+function assetEmblem(ctx: Ctx, key: AssetKey, cx: number, cy: number, d: number): void {
+  const [deep, bright] = ASSET_TONE[key];
+  const r = d / 2;
+  ctx.save();
+  ctx.shadowColor = withAlpha(deep, 0.45);
+  ctx.shadowBlur = d * 0.28 * scaleOf(ctx);
+  ctx.shadowOffsetY = d * 0.08 * scaleOf(ctx);
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = linear(ctx, cx - r, cy - r, cx + r, cy + r, [bright, deep]);
+  ctx.fill();
+  ctx.restore();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.84, 0, Math.PI * 2);
+  ctx.strokeStyle = "rgba(255,255,255,0.45)";
+  ctx.lineWidth = Math.max(2, d * 0.03);
+  ctx.stroke();
+
+  const u = d / 100;
+  ctx.fillStyle = "#ffffff";
+  ctx.strokeStyle = "#ffffff";
+  if (key === "btc") {
+    line(ctx, "₿", cx, cy + d * 0.19, { weight: 800, size: d * 0.54, color: "#ffffff", align: "center" });
+  } else if (key === "sp500") {
+    ctx.lineWidth = 7 * u;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    ctx.moveTo(cx - 26 * u, cy + 14 * u);
+    ctx.lineTo(cx - 8 * u, cy - 4 * u);
+    ctx.lineTo(cx + 4 * u, cy + 8 * u);
+    ctx.lineTo(cx + 26 * u, cy - 14 * u);
+    ctx.moveTo(cx + 12 * u, cy - 14 * u);
+    ctx.lineTo(cx + 26 * u, cy - 14 * u);
+    ctx.lineTo(cx + 26 * u, cy);
+    ctx.stroke();
+    ctx.lineCap = "butt";
+  } else {
+    // Bullion: a small ingot on a big one (the site's own asset glyph).
+    const bar = (x0: number, x1: number, x2: number, x3: number, y0: number, y1: number) => {
+      ctx.beginPath();
+      ctx.moveTo(cx + x0 * u, cy + y0 * u);
+      ctx.lineTo(cx + x1 * u, cy + y0 * u);
+      ctx.lineTo(cx + x3 * u, cy + y1 * u);
+      ctx.lineTo(cx + x2 * u, cy + y1 * u);
+      ctx.closePath();
+      ctx.fill();
+    };
+    bar(-12, 12, -22, 22, -22, -4);
+    bar(-22, 22, -32, 32, 2, 22);
+  }
+  ctx.lineWidth = 1;
+}
+
+const ASSET_PERIODS: PeriodId[] = ["y1", "ytd", "m3", "m1"];
+
+/** The period an asset poster measures over: y1 when the history reaches. */
+export function assetPeriod(a: AssetFact): PeriodId {
+  return ASSET_PERIODS.find((p) => a.changes[p] != null) ?? "y1";
+}
+
+/** One asset: its coin, its headline figure, its price line. */
+function singleAsset(g: GEnv, a: AssetFact): void {
+  const inner = panel(g);
+  const [top, chart] = split(inner, 0.42, 0.42);
+  heroFigure(g, top, isWide(inner) ? "left" : "center");
+  // The coin gets its own column beside the line (or a band above it), so
+  // it never sits on the curve.
+  const d = clamp(Math.min(chart.w, chart.h) * 0.36, 56, 150);
+  const gap = d * 0.3;
+  if (chart.w > chart.h * 1.3) {
+    assetEmblem(g.ctx, a.key, chart.x + d / 2, chart.y + chart.h / 2 - d * 0.15, d);
+    navChart(g, { ...chart, x: chart.x + d + gap, w: chart.w - d - gap }, since(a.nav, a.changes, "y1"));
+  } else {
+    assetEmblem(g.ctx, a.key, chart.x + d / 2, chart.y + d / 2, d);
+    navChart(g, { ...chart, y: chart.y + d + gap * 0.5, h: chart.h - d - gap * 0.5 }, since(a.nav, a.changes, "y1"));
+  }
+}
+
+/** Every asset at once: a tile each with its coin, change and line. */
+function assetGrid(g: GEnv, assets: AssetFact[]): void {
+  const inner = panel(g);
+  const { ctx, pal } = g;
+  if (assets.length === 0) {
+    emptyNote(g, inner, "Qiymətlər əlçatan deyil");
+    return;
+  }
+  const n = assets.length;
+  const cols = inner.w / inner.h > 2.2 ? n : n > 1 ? 2 : 1;
+  const rows = Math.ceil(n / cols);
+  const gap = clamp(Math.min(inner.w, inner.h) * 0.05, 14, 30);
+  const tw = (inner.w - gap * (cols - 1)) / cols;
+  const th = (inner.h - gap * (rows - 1)) / rows;
+  assets.forEach((a, i) => {
+    const t: Rect = {
+      x: inner.x + (i % cols) * (tw + gap),
+      y: inner.y + Math.floor(i / cols) * (th + gap),
+      w: tw,
+      h: th,
+    };
+    fillRR(ctx, t, Math.min(t.w, t.h) * 0.14, pal.soft);
+    const pad = clamp(Math.min(t.w, t.h) * 0.1, 14, 30);
+    const c = inset(t, pad);
+    const d = clamp(Math.min(c.w, c.h) * 0.32, 40, 92);
+    assetEmblem(ctx, a.key, c.x + d / 2, c.y + d / 2, d);
+    const nameSize = clamp(d * 0.36, 18, 32);
+    line(ctx, a.label, c.x + d + nameSize * 0.6, c.y + d * 0.42, {
+      weight: 700, size: nameSize, color: pal.cardInk, maxW: c.w - d - nameSize * 0.6,
+    });
+    line(ctx, a.symbol, c.x + d + nameSize * 0.6, c.y + d * 0.42 + nameSize * 1.2, {
+      weight: 600, size: nameSize * 0.7, color: pal.cardMuted, track: 0.08,
+    });
+    // The tile leads with the price; a rise over the period rides beside it.
+    const period = assetPeriod(a);
+    const ch = a.changes[period];
+    const pctSize = clamp(Math.min(c.w * 0.17, c.h * 0.19), 24, 58);
+    const pctY = c.y + d + pctSize * 1.05;
+    line(ctx, azn(a.priceUsd * USD_TO_AZN), c.x, pctY, {
+      weight: 900, size: pctSize, color: pal.cardInk, track: -0.04, maxW: c.w * 0.66,
+    });
+    if (ch && ch.pct > 0) {
+      line(ctx, `${signedPct(ch.pct)} · ${PERIOD_SHORT[period]}`, c.x + c.w, pctY, {
+        weight: 700, size: nameSize * 0.72, color: pal.accent, align: "right", maxW: c.w * 0.32,
+      });
+    }
+    // Mini line under the figure.
+    const pts = since(a.nav, a.changes, period);
+    const sp: Rect = { x: c.x, y: pctY + pctSize * 0.35, w: c.w, h: c.y + c.h - (pctY + pctSize * 0.35) };
+    if (pts.length > 1 && sp.h > 16) {
+      const ps = pts.map((p) => p.p);
+      const lo = Math.min(...ps);
+      const span = Math.max(...ps) - lo || 1;
+      ctx.beginPath();
+      pts.forEach((p, j) => {
+        const x = sp.x + (j / (pts.length - 1)) * sp.w;
+        const y = sp.y + (1 - (p.p - lo) / span) * sp.h;
+        if (j === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = ASSET_TONE[a.key][0];
+      ctx.lineWidth = clamp(sp.h * 0.04, 2.5, 5);
+      ctx.lineJoin = "round";
+      ctx.stroke();
+    }
+  });
+}
+
+const PERIOD_SHORT: Record<PeriodId, string> = {
+  m1: "1 ay",
+  m3: "3 ay",
+  ytd: "ilin əvvəlindən",
+  y1: "1 il",
+  all: "başlanğıcdan",
+};
+
+export function assetArt(g: GEnv): void {
+  const all = g.data.assets;
+  const one = all.find((a) => a.key === g.v.asset);
+  if (one) singleAsset(g, one);
+  else assetGrid(g, all);
 }
