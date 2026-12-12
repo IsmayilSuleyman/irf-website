@@ -276,6 +276,15 @@ create table public.registrations (
   requested_at timestamp with time zone default now() not null
 );
 
+create table public.settings_changes (
+  id bigint generated always as identity not null,
+  changed_at timestamp with time zone default now() not null,
+  changed_by uuid,
+  setting text not null,
+  old_value jsonb,
+  new_value jsonb not null
+);
+
 create table public.trades (
   id uuid default gen_random_uuid() not null,
   buy_order_id uuid,
@@ -1024,14 +1033,15 @@ from sec s
 where s.body is not null;
 $function$;
 
-CREATE OR REPLACE FUNCTION public.accrue_bank_interest(p_holder_name text DEFAULT ''::text, p_deposit_azn numeric DEFAULT 0)
+CREATE OR REPLACE FUNCTION public.accrue_bank_interest(p_secret text, p_user_id uuid, p_holder_name text, p_deposit_azn numeric)
  RETURNS json
  LANGUAGE plpgsql
  SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
 declare
-  v_uid       uuid := auth.uid();
+  v_secret    text;
+  v_uid       uuid := p_user_id;
   v_yesterday date := (now() at time zone 'Asia/Baku')::date - 1;
   v_start     date;
   -- 10% effective annual → daily rate is the 365th root.
@@ -1043,6 +1053,17 @@ declare
   v_accrued   numeric := 0;
   v_deposit   numeric := least(greatest(coalesce(p_deposit_azn, 0), 0), 100000);
 begin
+  -- Server-only. The deposit and the holder name are whatever the caller
+  -- says, so the caller must be the app server, which read them from the
+  -- Sheet and proves itself with the shared secret. The secret, not the
+  -- role, is the guard: a signed-in browser session does not have it.
+  select value into v_secret
+    from private.app_secrets
+   where name = 'payment_reminder_secret';
+  if v_secret is null or p_secret is null or p_secret <> v_secret then
+    raise exception 'not authorized' using errcode = '42501';
+  end if;
+
   if v_uid is null then
     raise exception 'not authorized' using errcode = '42501';
   end if;
@@ -1493,6 +1514,8 @@ CREATE OR REPLACE FUNCTION public.admin_set_bank_product_terms(p_product text, p
 AS $function$
 declare
   v_count int;
+  v_old jsonb;  -- settings_changes
+  v_new jsonb;  -- settings_changes
 begin
   if not public.is_fund_admin() then
     raise exception 'not authorized' using errcode = '42501';
@@ -1507,6 +1530,14 @@ begin
     raise exception 'Həddindən çox sətir (maksimum 60)';
   end if;
 
+  -- settings_changes: the table as it stands before this save.
+  select jsonb_agg(jsonb_build_object(
+           'term_months', t.term_months, 'annual_rate_pct', t.annual_rate_pct)
+           order by t.term_months)
+    into v_old
+    from public.bank_product_terms t
+   where t.product = p_product;
+
   delete from public.bank_product_terms where product = p_product;
 
   insert into public.bank_product_terms (product, term_months, annual_rate_pct, updated_at)
@@ -1517,6 +1548,19 @@ begin
   get diagnostics v_count = row_count;
   if v_count = 0 then
     raise exception 'Heç bir keçərli sətir tapılmadı';
+  end if;
+
+  -- settings_changes: ...and after it.
+  select jsonb_agg(jsonb_build_object(
+           'term_months', t.term_months, 'annual_rate_pct', t.annual_rate_pct)
+           order by t.term_months)
+    into v_new
+    from public.bank_product_terms t
+   where t.product = p_product;
+
+  if v_new is distinct from v_old then
+    insert into public.settings_changes (changed_by, setting, old_value, new_value)
+    values (auth.uid(), p_product || '_rates', v_old, v_new);
   end if;
 
   return json_build_object('ok', true, 'product', p_product, 'count', v_count);
@@ -1671,6 +1715,15 @@ AS $function$
                   and public.norm(o.holder_name) = public.norm(p_holder)), 0)
     - coalesce((select sum(t.units) from public.trades t
                 where t.status='pending' and public.norm(t.seller_name) = public.norm(p_holder)), 0)
+$function$;
+
+CREATE OR REPLACE FUNCTION public.az_money(p numeric)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO 'pg_catalog', 'pg_temp'
+AS $function$
+  select translate(to_char(round(p, 2), 'FM999,999,999,990.00'), ',.', '.,')
 $function$;
 
 CREATE OR REPLACE FUNCTION public.backup_export(p_secret text, p_app_secret text, p_force boolean DEFAULT false)
@@ -2031,6 +2084,76 @@ AS $function$
     and o.status in ('open','partial') and o.remaining_units > 0
     and o.hidden = false
   order by case when o.side = 'buy' then 0 else 1 end, o.price desc, o.created_at
+$function$;
+
+CREATE OR REPLACE FUNCTION public.bond_payment_reminders_due(p_today date, p_window integer DEFAULT 7)
+ RETURNS TABLE(series_id uuid, series_name text, payment_kind text, due_date date, holders integer, total_azn numeric, owed jsonb)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  with sched as (
+    select s.id, s.name, s.face_value_azn, s.coupon_rate_pct,
+           s.coupon_period_months, d.due_date, d.kind
+    from public.bond_series s
+    cross join lateral (
+      select (s.issue_date + make_interval(months => g.g * s.coupon_period_months))::date
+               as due_date,
+             'coupon'::text as kind
+      from generate_series(1, 240) as g(g)
+      union all
+      select s.maturity_date, 'principal'::text
+      where s.status = 'active'
+    ) d
+    -- A matured series' nominal is recorded by definition, but a final
+    -- coupon left unrecorded past maturity is still owed.
+    where s.status in ('active', 'matured')
+      and (d.kind = 'principal' or s.coupon_rate_pct > 0)
+      and d.due_date <= s.maturity_date
+      and d.due_date <= p_today + p_window
+      -- Nothing is owed for dates before the series had its first holder.
+      and d.due_date >= (
+        select min((coalesce(t.settled_at, t.created_at) at time zone 'Asia/Baku')::date)
+        from public.bond_trades t
+        where t.series_id = s.id and t.status = 'settled')
+      -- Recorded dates are done (see the header).
+      and not exists (
+        select 1 from public.bond_payments p
+        where p.series_id = s.id
+          and p.payment_kind = d.kind
+          and p.due_date = d.due_date)
+  ),
+  owed as (
+    select sc.id, sc.name, sc.kind, sc.due_date, h.holder_name, h.units,
+           -- Same rounding as record_bond_payment, per holder.
+           case when sc.kind = 'coupon'
+             then round(h.units * sc.face_value_azn * (sc.coupon_rate_pct / 100.0)
+                        * (sc.coupon_period_months / 12.0), 2)
+             else round(h.units * sc.face_value_azn, 2)
+           end as amount_azn
+    from sched sc
+    cross join lateral (
+      -- One row per holder however their name was cased/spaced across
+      -- trades (bond_effective_units and the ledger's unique index both
+      -- key on norm()).
+      select b.buyer_name as holder_name,
+             public.bond_effective_units(sc.id, b.buyer_name) as units
+      from (select distinct on (public.norm(t.buyer_name)) t.buyer_name
+            from public.bond_trades t
+            where t.series_id = sc.id and t.status = 'settled'
+            order by public.norm(t.buyer_name), t.created_at desc) b
+    ) h
+    where h.units > 0
+  )
+  select o.id, o.name, o.kind, o.due_date,
+         count(*)::int, sum(o.amount_azn),
+         jsonb_agg(jsonb_build_object(
+           'holder', o.holder_name, 'units', o.units, 'amount_azn', o.amount_azn)
+           order by o.amount_azn desc, o.holder_name)
+  from owed o
+  group by o.id, o.name, o.kind, o.due_date
+  having sum(o.amount_azn) > 0
+  order by o.due_date, o.name, o.kind
 $function$;
 
 CREATE OR REPLACE FUNCTION public.bond_primary_available(p_series uuid)
@@ -3693,6 +3816,148 @@ begin
 end;
 $function$;
 
+CREATE OR REPLACE FUNCTION public.sync_bond_payment_reminders(p_secret text, p_dry_run boolean DEFAULT false, p_today date DEFAULT NULL::date)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_secret   text;
+  v_today    date := case when p_dry_run and p_today is not null
+                        then p_today
+                        else (now() at time zone 'Asia/Baku')::date end;
+  v_keys     text[] := array[]::text[];
+  v_active   int := 0;
+  v_deleted  int := 0;
+  v_pushes   jsonb := '[]'::jsonb;
+  v_preview  jsonb := '[]'::jsonb;
+  a          record;
+  r          record;
+  v_days     int;
+  v_stage    text;
+  v_key      text;
+  v_tag      text;
+  v_title    text;
+  v_when     text;
+  v_names    text;
+  v_body     text;
+  v_inserted boolean;
+  v_subs     jsonb;
+  v_unread   int;
+begin
+  select value into v_secret
+    from private.app_secrets
+   where name = 'payment_reminder_secret';
+  if v_secret is null or p_secret is null or p_secret <> v_secret then
+    raise exception 'not authorized' using errcode = '42501';
+  end if;
+
+  for r in select * from public.bond_payment_reminders_due(v_today, 7) loop
+    v_days := r.due_date - v_today;
+    v_stage := case when v_days > 0 then 'soon' when v_days = 0 then 'today' else 'late' end;
+    v_title := case
+      when r.payment_kind = 'coupon' then case v_stage
+        when 'soon' then 'Kupon ödənişi yaxınlaşır'
+        when 'today' then 'Bu gün kupon ödənişi'
+        else 'Kupon ödənişi gecikir' end
+      else case v_stage
+        when 'soon' then 'Nominal ödənişi yaxınlaşır'
+        when 'today' then 'Bu gün nominal ödənişi'
+        else 'Nominal ödənişi gecikir' end
+    end;
+    v_when := case
+      when v_days > 0 then v_days || ' gün qalıb'
+      when v_days = 0 then 'bu gün'
+      else (-v_days) || ' gün gecikib'
+    end;
+    -- Who to pay, biggest first; four names, then a count.
+    select string_agg(x.holder || ' ' || public.az_money(x.amount_azn) || chr(160) || '₼', ', ')
+      into v_names
+      from (select e->>'holder' as holder, (e->>'amount_azn')::numeric as amount_azn
+              from jsonb_array_elements(r.owed) with ordinality as o(e, i)
+             where o.i <= 4) x;
+    v_body := r.series_name || ' · '
+      || case when r.payment_kind = 'coupon' then 'kupon' else 'nominal dəyər' end
+      || ' · ' || to_char(r.due_date, 'DD.MM.YYYY') || ' · ' || v_when
+      || ' — ' || r.holders || ' sahib, cəmi ' || public.az_money(r.total_azn) || chr(160) || '₼: '
+      || v_names
+      || case when r.holders > 4 then ' və daha ' || (r.holders - 4) || ' nəfər' else '' end;
+    -- The device-side tag is per PAYMENT (not per stage), so a later
+    -- stage's banner replaces the earlier one instead of stacking.
+    v_tag := 'irf-bond-due:' || r.series_id::text || ':' || r.payment_kind || ':' || r.due_date::text;
+
+    if p_dry_run then
+      v_preview := v_preview || jsonb_build_object(
+        'series', r.series_name, 'kind', r.payment_kind, 'due_date', r.due_date,
+        'stage', v_stage, 'title', v_title, 'body', v_body,
+        'holders', r.holders, 'total_azn', r.total_azn, 'owed', r.owed);
+      continue;
+    end if;
+
+    for a in select u.user_id from public.admin_users u loop
+      v_key := a.user_id::text || ':bond-due:' || r.series_id::text || ':'
+            || r.payment_kind || ':' || r.due_date::text || ':' || v_stage;
+
+      insert into public.notifications (user_id, kind, title, body, dedupe_key, read, created_at)
+      values (a.user_id, 'bond_due', v_title, v_body, v_key, false, now())
+      -- Text always refreshes; unread + bubbling to the top only on the
+      -- first sync of a Baku day (the morning cron), never on the
+      -- admin route's same-day re-syncs.
+      on conflict (dedupe_key) do update
+        set title = excluded.title,
+            body = excluded.body,
+            read = case
+              when (notifications.created_at at time zone 'Asia/Baku')::date < v_today
+              then false else notifications.read end,
+            created_at = case
+              when (notifications.created_at at time zone 'Asia/Baku')::date < v_today
+              then now() else notifications.created_at end
+      returning (xmax = 0) into v_inserted;
+
+      v_keys := v_keys || v_key;
+      v_active := v_active + 1;
+
+      if v_inserted then
+        select coalesce(jsonb_agg(jsonb_build_object(
+                 'endpoint', s.endpoint, 'p256dh', s.p256dh, 'auth', s.auth)), '[]'::jsonb)
+          into v_subs
+          from public.push_subscriptions s
+         where s.user_id = a.user_id;
+        if jsonb_array_length(v_subs) > 0 then
+          -- Same window the bell counts (and the app badge mirrors).
+          select count(*) into v_unread
+            from public.notifications
+           where user_id = a.user_id and read = false
+             and created_at >= now() - interval '3 days';
+          v_pushes := v_pushes || jsonb_build_object(
+            'subs', v_subs, 'title', v_title, 'body', v_body,
+            'unread', v_unread, 'tag', v_tag);
+        end if;
+      end if;
+    end loop;
+  end loop;
+
+  if p_dry_run then
+    return jsonb_build_object('today', v_today, 'preview', v_preview);
+  end if;
+
+  with del as (
+    delete from public.notifications
+     where kind = 'bond_due'
+       and not (dedupe_key = any(v_keys))
+     returning 1
+  )
+  select count(*) into v_deleted from del;
+
+  return jsonb_build_object(
+    'active', v_active,
+    'deleted', v_deleted,
+    'pushes', v_pushes
+  );
+end;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.sync_fund_state(p_payload jsonb)
  RETURNS json
  LANGUAGE plpgsql
@@ -3960,6 +4225,19 @@ begin
   return NEW;
 end; $function$;
 
+CREATE OR REPLACE FUNCTION public.tg_fund_config_log_commission()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+begin
+  insert into public.settings_changes (changed_by, setting, old_value, new_value)
+  values (auth.uid(), 'commission', to_jsonb(old.commission), to_jsonb(new.commission));
+  return null;
+end;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.tg_trade_notify_insert()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -4068,6 +4346,7 @@ alter table public.extended_hours_history add constraint extended_hours_history_
 alter table public.extended_hours_history add constraint extended_hours_history_mode_check CHECK ((mode = ANY (ARRAY['pre'::text, 'post'::text, 'overnight'::text, 'regular'::text])));
 alter table public.external_users add constraint external_users_pkey PRIMARY KEY (user_id);
 alter table public.fund_config add constraint fund_config_pkey PRIMARY KEY (id);
+alter table public.fund_config add constraint fund_config_commission_range CHECK (((commission >= (0)::numeric) AND (commission <= 0.2)));
 alter table public.fund_config add constraint fund_config_singleton CHECK ((id = 1));
 alter table public.fund_minute_snapshots add constraint fund_minute_snapshots_pkey PRIMARY KEY (minute_bucket);
 alter table public.fund_minute_snapshots add constraint fund_minute_snapshots_unit_price_azn_check CHECK ((unit_price_azn >= (0)::numeric));
@@ -4080,7 +4359,7 @@ alter table public.momentum_week_history add constraint momentum_week_history_pk
 alter table public.momentum_week_history add constraint momentum_week_history_rank_check CHECK ((rank >= 1));
 alter table public.momentum_week_history add constraint momentum_week_history_score_check CHECK (((score >= (0)::numeric) AND (score <= (100)::numeric)));
 alter table public.notifications add constraint notifications_pkey PRIMARY KEY (id);
-alter table public.notifications add constraint notifications_kind_check CHECK ((kind = ANY (ARRAY['match'::text, 'settled'::text, 'payment_due'::text, 'debt_notice'::text, 'announcement'::text, 'personal_debt'::text])));
+alter table public.notifications add constraint notifications_kind_check CHECK ((kind = ANY (ARRAY['match'::text, 'settled'::text, 'payment_due'::text, 'debt_notice'::text, 'announcement'::text, 'personal_debt'::text, 'bond_due'::text])));
 alter table public.opening_balances add constraint opening_balances_pkey PRIMARY KEY (holder_name);
 alter table public.orders add constraint orders_pkey PRIMARY KEY (id);
 alter table public.orders add constraint orders_price_check CHECK ((price > (0)::numeric));
@@ -4099,6 +4378,7 @@ alter table public.price_history add constraint price_history_pkey PRIMARY KEY (
 alter table public.price_history add constraint price_history_recorded_at_key UNIQUE (recorded_at);
 alter table public.push_subscriptions add constraint push_subscriptions_pkey PRIMARY KEY (endpoint);
 alter table public.registrations add constraint registrations_pkey PRIMARY KEY (user_id);
+alter table public.settings_changes add constraint settings_changes_pkey PRIMARY KEY (id);
 alter table public.trades add constraint trades_pkey PRIMARY KEY (id);
 alter table public.trades add constraint trades_counterparty_kind_check CHECK ((counterparty_kind = ANY (ARRAY['p2p'::text, 'fund_buy'::text, 'fund_sell'::text])));
 alter table public.trades add constraint trades_price_check CHECK ((price > (0)::numeric));
@@ -4151,6 +4431,7 @@ alter table public.trades add constraint trades_sell_order_id_fkey FOREIGN KEY (
 CREATE TRIGGER pin_full_name BEFORE INSERT OR UPDATE ON auth.users FOR EACH ROW EXECUTE FUNCTION public.pin_full_name();
 CREATE TRIGGER bond_trade_notify_insert AFTER INSERT ON public.bond_trades FOR EACH ROW EXECUTE FUNCTION public.tg_bond_trade_notify_insert();
 CREATE TRIGGER bond_trade_notify_settle AFTER UPDATE ON public.bond_trades FOR EACH ROW EXECUTE FUNCTION public.tg_bond_trade_notify_settle();
+CREATE TRIGGER fund_config_log_commission AFTER UPDATE OF commission ON public.fund_config FOR EACH ROW WHEN ((old.commission IS DISTINCT FROM new.commission)) EXECUTE FUNCTION public.tg_fund_config_log_commission();
 CREATE TRIGGER trade_notify_insert AFTER INSERT ON public.trades FOR EACH ROW EXECUTE FUNCTION public.tg_trade_notify_insert();
 CREATE TRIGGER trade_notify_settle AFTER UPDATE ON public.trades FOR EACH ROW EXECUTE FUNCTION public.tg_trade_notify_settle();
 
@@ -4183,6 +4464,7 @@ alter table public.personal_debts enable row level security;
 alter table public.price_history enable row level security;
 alter table public.push_subscriptions enable row level security;
 alter table public.registrations enable row level security;
+alter table public.settings_changes enable row level security;
 alter table public.trades enable row level security;
 
 -- Policies
@@ -4247,6 +4529,8 @@ create policy "push_subs select own" on public.push_subscriptions as permissive 
 create policy "push_subs update own" on public.push_subscriptions as permissive for update to authenticated
   using ((user_id = auth.uid()))
   with check ((user_id = auth.uid()));
+create policy "settings_changes admin read" on public.settings_changes as permissive for select to authenticated
+  using (( SELECT public.is_fund_admin() AS is_fund_admin));
 create policy "trades select own" on public.trades as permissive for select to authenticated
   using (((buyer_user_id = auth.uid()) OR (seller_user_id = auth.uid()) OR public.is_fund_admin()));
 create policy news_images_admin_delete on storage.objects as permissive for delete to authenticated
@@ -4336,6 +4620,13 @@ grant delete, insert, select, update on table public.push_subscriptions to authe
 grant delete, insert, maintain, references, select, trigger, truncate, update on table public.push_subscriptions to service_role;
 revoke all on table public.registrations from public, anon, authenticated, service_role;
 grant delete, insert, maintain, references, select, trigger, truncate, update on table public.registrations to service_role;
+revoke all on table public.settings_changes from public, anon, authenticated, service_role;
+grant select on table public.settings_changes to authenticated;
+grant delete, insert, maintain, references, select, trigger, truncate, update on table public.settings_changes to service_role;
+revoke all on sequence public.settings_changes_id_seq from public, anon, authenticated, service_role;
+grant select, update, usage on sequence public.settings_changes_id_seq to anon;
+grant select, update, usage on sequence public.settings_changes_id_seq to authenticated;
+grant select, update, usage on sequence public.settings_changes_id_seq to service_role;
 revoke all on table public.trades from public, anon, authenticated, service_role;
 grant select on table public.trades to authenticated;
 grant delete, insert, maintain, references, select, trigger, truncate, update on table public.trades to service_role;
@@ -4343,8 +4634,8 @@ grant delete, insert, maintain, references, select, trigger, truncate, update on
 -- Function privileges
 revoke all on function private.backup_data() from public, anon, authenticated, service_role;
 revoke all on function private.schema_baseline() from public, anon, authenticated, service_role;
-revoke all on function public.accrue_bank_interest(text,numeric) from public, anon, authenticated, service_role;
-grant execute on function public.accrue_bank_interest(text,numeric) to authenticated, service_role;
+revoke all on function public.accrue_bank_interest(text,uuid,text,numeric) from public, anon, authenticated, service_role;
+grant execute on function public.accrue_bank_interest(text,uuid,text,numeric) to authenticated, service_role;
 revoke all on function public.admin_approve_registration(uuid,text,boolean) from public, anon, authenticated, service_role;
 grant execute on function public.admin_approve_registration(uuid,text,boolean) to authenticated, service_role;
 revoke all on function public.admin_broadcast_notification(text,text) from public, anon, authenticated, service_role;
@@ -4381,6 +4672,8 @@ revoke all on function public.admin_settle_daily_rewards(text) from public, anon
 grant execute on function public.admin_settle_daily_rewards(text) to authenticated, service_role;
 revoke all on function public.available_to_sell(text) from public, anon, authenticated, service_role;
 grant execute on function public.available_to_sell(text) to service_role;
+revoke all on function public.az_money(numeric) from public, anon, authenticated, service_role;
+grant execute on function public.az_money(numeric) to service_role;
 revoke all on function public.backup_export(text,text,boolean) from public, anon, authenticated, service_role;
 grant execute on function public.backup_export(text,text,boolean) to anon, authenticated;
 revoke all on function public.backup_report(text,boolean,text) from public, anon, authenticated, service_role;
@@ -4403,6 +4696,8 @@ revoke all on function public.bond_market_status() from public, anon, authentica
 grant execute on function public.bond_market_status() to authenticated, service_role;
 revoke all on function public.bond_order_book(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.bond_order_book(uuid) to authenticated, service_role;
+revoke all on function public.bond_payment_reminders_due(date,integer) from public, anon, authenticated, service_role;
+grant execute on function public.bond_payment_reminders_due(date,integer) to service_role;
 revoke all on function public.bond_primary_available(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.bond_primary_available(uuid) to service_role;
 revoke all on function public.cancel_bond_order(uuid) from public, anon, authenticated, service_role;
@@ -4495,6 +4790,8 @@ revoke all on function public.set_personal_debt_paid(uuid,boolean) from public, 
 grant execute on function public.set_personal_debt_paid(uuid,boolean) to authenticated, service_role;
 revoke all on function public.submit_registration(text,text) from public, anon, authenticated, service_role;
 grant execute on function public.submit_registration(text,text) to authenticated, service_role;
+revoke all on function public.sync_bond_payment_reminders(text,boolean,date) from public, anon, authenticated, service_role;
+grant execute on function public.sync_bond_payment_reminders(text,boolean,date) to anon, authenticated, service_role;
 revoke all on function public.sync_fund_state(jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.sync_fund_state(jsonb) to authenticated, service_role;
 revoke all on function public.sync_payment_notifications(text,jsonb,text) from public, anon, authenticated, service_role;
@@ -4505,6 +4802,8 @@ revoke all on function public.tg_bond_trade_notify_insert() from public, anon, a
 grant execute on function public.tg_bond_trade_notify_insert() to service_role;
 revoke all on function public.tg_bond_trade_notify_settle() from public, anon, authenticated, service_role;
 grant execute on function public.tg_bond_trade_notify_settle() to service_role;
+revoke all on function public.tg_fund_config_log_commission() from public, anon, authenticated, service_role;
+grant execute on function public.tg_fund_config_log_commission() to service_role;
 revoke all on function public.tg_trade_notify_insert() from public, anon, authenticated, service_role;
 grant execute on function public.tg_trade_notify_insert() to service_role;
 revoke all on function public.tg_trade_notify_settle() from public, anon, authenticated, service_role;
@@ -4527,6 +4826,7 @@ comment on table private.app_secrets is 'backup: skip. Secrets never leave the d
 comment on table private.backup_runs is 'backup: skip. The backup''s own run log.';
 comment on table public.extended_hours_history is 'backup: skip. Rolling seven-day window, refilled every minute.';
 comment on table public.fund_minute_snapshots is 'backup: skip. Rewritten every minute and pruned after 45 days.';
+comment on table public.settings_changes is 'Audit trail of the money settings (commission, bank rate tables). Written only by the database: tg_fund_config_log_commission and admin_set_bank_product_terms.';
 
 -- Realtime publication
 alter publication supabase_realtime add table public.price_history;
@@ -4582,4 +4882,4 @@ select cron.schedule('irf-vacuum-http-responses', '37 2 * * *', $job$vacuum net.
 -- Rows expected in private.app_secrets: names only, values are never captured.
 --   market_refresh_secret, payment_reminder_secret
 
--- Captured: 27 tables, 0 views, 2 sequences, 85 functions, 5 triggers, 32 policies, 6 cron jobs.
+-- Captured: 28 tables, 0 views, 3 sequences, 89 functions, 6 triggers, 33 policies, 6 cron jobs.
