@@ -131,7 +131,11 @@ export default async function BondsPage({
       className="min-h-screen bg-bank-section"
       data-access-scope={isFamily ? undefined : "external"}
     >
-      <BankHeader dateLabel={dateLabel} isFamily={isFamily} />
+      <BankHeader
+        dateLabel={dateLabel}
+        isFamily={isFamily}
+        settings={data.isAdmin}
+      />
 
       <section className="mx-auto max-w-5xl px-6 py-10 sm:py-14">
         <MotionSection>
@@ -176,7 +180,6 @@ export default async function BondsPage({
               <BondAdminPanel
                 series={data.series}
                 pending={data.adminPending}
-                payments={data.payments}
               />
             </div>
           </MotionSection>

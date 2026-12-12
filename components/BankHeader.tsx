@@ -6,27 +6,32 @@ import { IsmayilBankLogo } from "@/components/IsmayilBankLogo";
 import { NotificationsBell } from "@/components/NotificationsBell";
 import { ThemeButton } from "@/components/ThemeToggle";
 import { LogoutButton } from "@/components/LogoutButton";
+import { SettingsButton } from "@/components/SettingsButton";
 import { HEADER_DIVIDER, ICON_BTN } from "@/components/iconButton";
 
 // The İsmayılBank header (/bank, /bonds) — the mirror image of the fund
 // header: wordmark on the left, the same round icon cluster on the right —
-//   date · bell · theme | Fond · exit · account
+//   date · bell · theme | Fond · settings · exit · account
 // where Fond is the round İRF mark leading back to the family portfolio
 // (İsmayıl: "Fond button will be added on the top navigation panel,
-// alongside light-dark mode change, exit button, notifications"). The
-// phone dock below carries the bank's own tabs (Hesabım · Hesabla ·
-// İstiqraz). No bottom border, like the fund header.
+// alongside light-dark mode change, exit button, notifications") and the
+// gear (admin only, sm+) opens Tənzimləmələr, in the same slot as in the
+// fund header. The phone dock below carries the bank's own tabs (Hesabım ·
+// Hesabla · İstiqraz). No bottom border, like the fund header.
 
 export function BankHeader({
   dateLabel,
   isFamily = true,
   initials,
+  settings = false,
 }: {
   dateLabel: string;
   /** false for an external member: no İRF link, no portal — /bank is home. */
   isFamily?: boolean;
   /** Viewer's initials for the account button (→ /portal). */
   initials?: string | null;
+  /** The viewer is the admin: show the gear that opens Tənzimləmələr. */
+  settings?: boolean;
 }) {
   return (
     <m.header
@@ -66,6 +71,12 @@ export function BankHeader({
                 className="h-[18px] w-[18px]"
               />
             </Link>
+          ) : null}
+          {settings ? (
+            // Desktop only: beside the wider bank wordmark a phone row
+            // holds four buttons, and a fifth would push Çıxış off a 360px
+            // screen. Phones get the line under İdarəetmə on /bank instead.
+            <SettingsButton className="hidden sm:inline-flex" />
           ) : null}
           <LogoutButton />
           {isFamily && initials ? (

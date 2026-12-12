@@ -179,7 +179,7 @@ export function BankTermsPanel({ initial }: { initial: BankProductTerms }) {
   return (
     <section className="rounded-2xl border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 p-6">
       <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
-        İdarəetmə · Faiz dərəcələri
+        Faiz dərəcələri
       </p>
       <p className="mt-1 text-[12px] text-black/45 dark:text-white/50">
         Buradakı dərəcələr kalkulyatorda göstərilən təklif şərtləridir — mövcud hesablara toxunmur.

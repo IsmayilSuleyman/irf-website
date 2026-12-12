@@ -10,11 +10,14 @@ import { NotificationsBell } from "@/components/NotificationsBell";
 import { ThemeButton } from "@/components/ThemeToggle";
 import { PrivacyToggle } from "@/components/PrivacyToggle";
 import { LogoutButton } from "@/components/LogoutButton";
+import { SettingsButton } from "@/components/SettingsButton";
 import { HEADER_DIVIDER, ICON_BTN, iconBtn } from "@/components/iconButton";
 
-// The Rifah Fondu header (dashboard + market). One row: the logo on the
-// left, a cluster of round icon buttons on the right —
-//   date · bell · theme · eye | Fond · İsmayılBank | exit · account
+// The Rifah Fondu header (dashboard + market + settings). One row: the logo
+// on the left, a cluster of round icon buttons on the right —
+//   date · bell · theme · eye | Fond · İsmayılBank | settings · exit · account
+// The gear (admin only) opens Tənzimləmələr and leads the account group
+// (İsmayıl, on a screenshot of this cluster: "it shall sit here").
 // The Fond button is the Ümumfond switch (it replaced the "Mənim portfelim |
 // Ümumfond" segment that used to sit under the greeting): plain on the
 // personal view, lit green on the fund view, pressing it toggles between
@@ -87,6 +90,7 @@ export function Header({
   fundView,
   privacy = false,
   initials,
+  settings = false,
 }: {
   dateLabel: string;
   /** false for an external member on /market: the logo leads back to his
@@ -99,6 +103,8 @@ export function Header({
   privacy?: boolean;
   /** Viewer's initials for the account button (→ /portal). */
   initials?: string | null;
+  /** The viewer is the admin: show the gear that opens Tənzimləmələr. */
+  settings?: boolean;
 }) {
   return (
     <m.header
@@ -138,6 +144,13 @@ export function Header({
           </Link>
 
           <span aria-hidden className={HEADER_DIVIDER} />
+          {settings ? (
+            // A phone row holds five buttons beside the logo. With the eye
+            // (dashboard) the row is full, so there the gear is a desktop
+            // button; phones reach settings from the pages without the eye
+            // (Bazar) and from the line under İdarəetmə on /bank.
+            <SettingsButton className={privacy ? "hidden sm:inline-flex" : ""} />
+          ) : null}
           <LogoutButton />
           {isFamily && initials ? (
             <Link

@@ -34,16 +34,19 @@ export default async function MarketPage() {
   }
 
   const notConfigured = data.status.unit_price <= 0;
+  // The commission is İsmayıl's setting (Tənzimləmələr) — quote with the one
+  // the database prices orders by, not a constant.
   const quotes = bestQuotes(
     data.status.unit_price,
     data.status.best_buy_order,
     data.status.best_sell_order,
     data.status.fund_sell_capacity > 0,
+    data.status.commission,
   );
 
   return (
     <main className="px-6 pb-24" data-access-scope={isFamily ? undefined : "external"}>
-      <Header dateLabel={dateLabel} isFamily={isFamily} />
+      <Header dateLabel={dateLabel} isFamily={isFamily} settings={data.isAdmin} />
 
       <div className="mx-auto flex max-w-5xl flex-col gap-12">
         {/* Intro + price band */}

@@ -40,7 +40,6 @@ import { MotionSection } from "@/components/MotionSection";
 import { BankHeader } from "@/components/BankHeader";
 import { BankViewToggle } from "@/components/BankViewToggle";
 import { BankWideView } from "@/components/BankWideView";
-import { BankTermsPanel } from "@/components/BankTermsPanel";
 import { BalanceHero } from "@/components/BalanceHero";
 import { CreditPanel } from "@/components/CreditPanel";
 import { DailyRewardAdminCard } from "@/components/DailyRewardAdminCard";
@@ -309,7 +308,12 @@ export default async function BankPage({
     const todayIso = baku.toISOString().slice(0, 10);
     return (
       <main className="min-h-screen bg-bank-section">
-        <BankHeader dateLabel={dateLabel} isFamily={isFamily} initials={initials} />
+        <BankHeader
+          dateLabel={dateLabel}
+          isFamily={isFamily}
+          initials={initials}
+          settings={isAdmin}
+        />
         <section className="mx-auto max-w-5xl px-6 py-10 sm:py-14">
           <div className="hidden justify-end sm:-mb-6 sm:flex">
             <BankViewToggle active={bankView} />
@@ -687,7 +691,12 @@ export default async function BankPage({
         className="min-h-screen bg-bank-section"
         data-access-scope={isFamily ? undefined : "external"}
       >
-        <BankHeader dateLabel={dateLabel} isFamily={isFamily} initials={initials} />
+        <BankHeader
+          dateLabel={dateLabel}
+          isFamily={isFamily}
+          initials={initials}
+          settings={isAdmin}
+        />
         {isFamily ? (
           <div className="mx-auto flex max-w-5xl justify-end px-6 pt-6">
             <BankViewToggle active={bankView} />
@@ -750,7 +759,12 @@ export default async function BankPage({
       className="min-h-screen bg-bank-section"
       data-access-scope={isFamily ? undefined : "external"}
     >
-      <BankHeader dateLabel={dateLabel} isFamily={isFamily} initials={initials} />
+      <BankHeader
+        dateLabel={dateLabel}
+        isFamily={isFamily}
+        initials={initials}
+        settings={isAdmin}
+      />
 
       <section className="mx-auto max-w-5xl px-6 py-10 sm:py-14">
         <MotionSection>
@@ -964,11 +978,6 @@ export default async function BankPage({
                   minRatePct={adminMinRatePct}
                 />
               </div>
-              {productTerms ? (
-                <div className="mt-4">
-                  <BankTermsPanel initial={productTerms} />
-                </div>
-              ) : null}
               {registrations.length > 0 && appUsers ? (
                 <div className="mt-4">
                   <RegistrationsPanel
@@ -986,6 +995,18 @@ export default async function BankPage({
                   />
                 </div>
               ) : null}
+              {/* The rates panel (Faiz dərəcələri) moved to Tənzimləmələr.
+                  The header gear opens it from sm up; on phones this line
+                  is the way in — the bank header has no room for a gear. */}
+              <p className="mt-4 px-1 text-[11px] text-black/45 dark:text-white/50">
+                Faiz dərəcələri, komissiya və istiqraz ödənişləri:{" "}
+                <Link
+                  href="/settings"
+                  className="font-semibold text-bank-blue transition hover:underline dark:text-blue-400"
+                >
+                  Tənzimləmələr <span aria-hidden>→</span>
+                </Link>
+              </p>
             </div>
           </MotionSection>
         ) : null}

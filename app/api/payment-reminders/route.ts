@@ -7,6 +7,10 @@ import {
 } from "@/lib/bank";
 import { sendPushAll, type StoredSub } from "@/lib/push";
 import { pushAdminNotice } from "@/lib/backup";
+import {
+  previewBondPaymentReminders,
+  syncBondPaymentReminders,
+} from "@/lib/bondReminders";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -201,6 +205,28 @@ export async function GET(req: Request) {
     }
   }
 
+  // The bank's own obligations: istiqraz coupons / nominal it owes and has
+  // not recorded yet go to the admin's bell + push (their own kind, so the
+  // syncs above can't touch them). A dry run previews them for the same
+  // (possibly simulated) date; a live run reconciles and pushes the newly
+  // due ones. `missing` = the reminder functions are not in this database
+  // yet — nothing to do, not an error.
+  let bondActive = 0;
+  let bondDeleted = 0;
+  let bondPushed = 0;
+  let bondPreview: unknown[] | null = null;
+  if (dryRun) {
+    const res = await previewBondPaymentReminders(supabase, secret, todayISO);
+    if (res.error) errors.push(`bond-reminders: ${res.error}`);
+    bondPreview = res.preview;
+  } else {
+    const res = await syncBondPaymentReminders(supabase, secret);
+    if (res.error) errors.push(`bond-reminders: ${res.error}`);
+    bondActive = res.active;
+    bondDeleted = res.deleted;
+    bondPushed = res.pushed;
+  }
+
   // Backup watchdog. The database backup is driven by pg_cron; this daily
   // Vercel cron is a second, independent clock that notices when that job
   // has gone quiet (stopped firing, or its bearer no longer matches — which
@@ -242,8 +268,11 @@ export async function GET(req: Request) {
     personalActive,
     personalDeleted,
     personalPushed,
+    bondActive,
+    bondDeleted,
+    bondPushed,
     backupStale,
     errors,
-    ...(dryRun ? { dryRun: true, preview } : {}),
+    ...(dryRun ? { dryRun: true, preview, bondPreview } : {}),
   });
 }

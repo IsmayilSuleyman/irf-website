@@ -13,7 +13,9 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/portal") ||
     pathname.startsWith("/register") ||
     pathname === "/studio" ||
-    pathname.startsWith("/studio/");
+    pathname.startsWith("/studio/") ||
+    pathname === "/settings" ||
+    pathname.startsWith("/settings/");
   const isAuthPage = pathname.startsWith("/login");
   const config = getSupabaseConfig();
 
@@ -123,6 +125,7 @@ export const config = {
     "/market/:path*",
     "/portal/:path*",
     "/studio/:path*",
+    "/settings/:path*",
     "/register",
     "/login",
     "/",

@@ -113,6 +113,13 @@ export type MarketQuotes = {
   bestBuyOrder: number | null;
   bestSellOrder: number | null;
   fundCanSell: boolean;
+  /** fund_config.commission — the fraction behind Alış / Satış (0.03 = 3%). */
+  commission: number;
+  /** The bazar's unit price in AZN, as last synced from the Sheet. */
+  unitPrice: number;
+  /** is_fund_admin() for the caller — the same answer /market and /bank
+   *  gate their admin panels on; the dashboard header's gear uses it too. */
+  isAdmin: boolean;
 };
 
 /**
@@ -131,6 +138,9 @@ export async function getMarketQuotes(): Promise<MarketQuotes | null> {
     bestBuyOrder: s.best_buy_order == null ? null : num(s.best_buy_order),
     bestSellOrder: s.best_sell_order == null ? null : num(s.best_sell_order),
     fundCanSell: num(s.fund_sell_capacity) > 0,
+    commission: num(s.commission),
+    unitPrice: num(s.unit_price),
+    isAdmin: Boolean(s.is_admin),
   };
 }
 
