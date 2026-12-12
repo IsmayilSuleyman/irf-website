@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rejectUnlessCron } from "@/lib/cronAuth";
 import { createClient } from "@supabase/supabase-js";
 import { auth as googleAuth, sheets as sheetsApi } from "@googleapis/sheets";
 import {
@@ -28,14 +29,9 @@ async function getCurrentUnitPrice(): Promise<number> {
 }
 
 export async function GET(req: Request) {
-  // Protect the endpoint with CRON_SECRET
-  const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret) {
-    const auth = req.headers.get("authorization");
-    if (auth !== `Bearer ${cronSecret}`) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-  }
+  // Protect the endpoint with CRON_SECRET; 401 too when it is unset.
+  const denied = rejectUnlessCron(req);
+  if (denied) return denied;
 
   try {
     const price = await getCurrentUnitPrice();
