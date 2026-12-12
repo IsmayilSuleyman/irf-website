@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { revalidateTag } from "next/cache";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getBankAccounts } from "@/lib/bank";
 import { getAssetTransactions } from "@/lib/sheets";
@@ -17,6 +18,10 @@ const r2 = (n: number) => Math.round(n * 100) / 100;
 // unsettled ledger sums are computed inside the RPC from the database's
 // own tables. The bearer is forwarded to the RPC, which checks it against
 // the Vault secret — the database is the single gatekeeper.
+//
+// The same RPC prices the advertised deposit / credit rates when
+// "Avtomatik" is on in Tənzimləmələr (reprice_bank_rates, from the latest
+// snapshot — see lib/bankRates). Nothing is computed here.
 export async function GET(req: Request) {
   const auth = req.headers.get("authorization") ?? "";
   const bearer = auth.startsWith("Bearer ") ? auth.slice(7) : "";
@@ -52,5 +57,10 @@ export async function GET(req: Request) {
     const status = error.code === "42501" ? 401 : 500;
     return NextResponse.json({ error: error.message }, { status });
   }
+  // A rate table moved: let the calculators see it now, not after their
+  // 60-second cache.
+  const changed = (data as { rates?: { changed?: unknown } } | null)?.rates?.changed;
+  if (Array.isArray(changed) && changed.length > 0) revalidateTag("bank-terms");
+
   return NextResponse.json({ ok: true, ...(data as object) });
 }

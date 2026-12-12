@@ -7,7 +7,7 @@ import { getSupabaseServerUser } from "@/lib/supabase/server";
 import { getBankAccounts } from "@/lib/bank";
 import { getBankProductTerms } from "@/lib/bankTerms";
 import { getBondFundingAzn } from "@/lib/bonds";
-import { formatGrouped } from "@/lib/portfolio";
+import { formatGrouped, formatGroupedTrim } from "@/lib/portfolio";
 
 function liquidityTone(pct: number): string {
   if (pct >= 60) return "text-status-paid dark:text-emerald-400";
@@ -135,8 +135,8 @@ export default async function IsmayilBankPage({
   const backLabel = user ? "Hesabıma qayıt" : "Geri qayıt";
 
   const nav = [
-    { href: "#kredit", label: "Kredit", desc: `illik ${formatGrouped(Number.isFinite(minCreditRate) ? minCreditRate : 0, 0)}%-dən` },
-    { href: "#depozit", label: "Depozit", desc: `illik ${formatGrouped(maxDepositRate, 0)}%-dək` },
+    { href: "#kredit", label: "Kredit", desc: `illik ${formatGroupedTrim(Number.isFinite(minCreditRate) ? minCreditRate : 0, 2)}%-dən` },
+    { href: "#depozit", label: "Depozit", desc: `illik ${formatGroupedTrim(maxDepositRate, 2)}%-dək` },
     { href: "/bonds", label: "İstiqraz", desc: "kupon gəliri" },
     { href: "#likvidlik", label: "Likvidlik", desc: "bankın vəziyyəti" },
   ];

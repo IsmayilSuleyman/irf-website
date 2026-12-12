@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState, type CSSProperties } from "react";
-import { formatAzn, formatGrouped, NBSP } from "@/lib/portfolio";
+import { formatAzn, formatGrouped, formatGroupedTrim, NBSP } from "@/lib/portfolio";
 import {
   DAILY_DEPOSIT_EFFECTIVE_ANNUAL_PCT,
   DEFAULT_TERMS,
@@ -26,8 +26,10 @@ function formatAmount(value: number) {
 
 const formatMoney = formatAzn;
 
+// Up to two decimals: a liquidity-priced rate can be 12,5 % (see
+// lib/bankRates), and rounding it to "13 %" would show a rate nobody gets.
 function formatRate(rate: number) {
-  return `${formatGrouped(rate, 0)} %`;
+  return `${formatGroupedTrim(rate, 2)} %`;
 }
 
 function AmountField({
@@ -224,7 +226,7 @@ function ModeToggle({
         <span
           className={`num block text-[11px] ${mode === "term" ? "text-white/75" : "text-black/40 dark:text-white/45"}`}
         >
-          {formatGrouped(topTermRatePct, 0)}%-dək
+          {formatGroupedTrim(topTermRatePct, 2)}%-dək
         </span>
       </button>
     </div>

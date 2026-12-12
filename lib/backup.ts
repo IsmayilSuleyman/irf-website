@@ -348,6 +348,9 @@ export async function pushAdminNotice(
   supabase: SupabaseClient,
   title: string,
   body: string,
+  // Another notice (the rates watchdog) lands on its own page and must not
+  // replace a backup banner on the device.
+  opts: { url?: string; tag?: string } = {},
 ): Promise<boolean> {
   const secret = process.env.PAYMENT_REMINDER_SECRET;
   if (!secret) return false;
@@ -360,9 +363,9 @@ export async function pushAdminNotice(
   await sendPushAll(subs, {
     title,
     body,
-    url: "/",
+    url: opts.url ?? "/",
     unread: ctx.unread,
-    tag: "irf-backup",
+    tag: opts.tag ?? "irf-backup",
   });
   return true;
 }

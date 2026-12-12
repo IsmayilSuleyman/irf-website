@@ -586,7 +586,7 @@ export function PosterStudio({ data }: { data: StudioData }) {
   const facts = useMemo(() => {
     const out: string[] = [];
     const top = topTerm(data.deposit);
-    if (top) out.push(`Depozit: illik ${ratePct(top.annualRatePct, 1)}-dək`);
+    if (top) out.push(`Depozit: illik ${ratePct(top.annualRatePct)}-dək`);
     const cheap = cheapestSpan(data.credit);
     if (cheap) out.push(`Kredit: ${ratePct(cheap.ratePct)}-dən`);
     if (data.bonds.length > 0) out.push(`İstiqraz: ${data.bonds.length} seriya`);

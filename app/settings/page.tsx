@@ -4,6 +4,7 @@ import { requireFamilyUser } from "@/lib/auth-guard";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getMarketQuotes, refreshUnitPriceFromSheet } from "@/lib/market";
 import { getBankProductTerms } from "@/lib/bankTerms";
+import { getRatePolicyState } from "@/lib/bankRatePolicy";
 import { getBondPaymentAdminData } from "@/lib/bonds";
 import { previewBondPaymentReminders } from "@/lib/bondReminders";
 import { getSettingsChanges } from "@/lib/settingsChanges";
@@ -49,7 +50,7 @@ export default async function SettingsPage() {
   // One round trip for the gate and everything the cards show. The reads
   // run under İsmayıl's own session, so for anyone else row-level security
   // would hand back nothing — and the gate below sends them away first.
-  const [isAdmin, quotes, terms, bondData, reminderProbe, devices, history] =
+  const [isAdmin, quotes, terms, bondData, reminderProbe, devices, history, rates] =
     await Promise.all([
       // An RPC failure reads as "not admin": the page fails closed.
       Promise.resolve(supabase.rpc("is_fund_admin")).then(
@@ -75,6 +76,9 @@ export default async function SettingsPage() {
       ),
       // Admin-only by row-level security; "pending" until the table exists.
       getSettingsChanges(supabase),
+      // The liquidity rule behind the rate tables (admin-read as well) and
+      // the nightly snapshot it prices from.
+      getRatePolicyState(supabase),
     ]);
   if (!isAdmin) redirect("/portal");
 
@@ -118,6 +122,7 @@ export default async function SettingsPage() {
       commission={quotes?.commission ?? null}
       unitPrice={quotes?.unitPrice ?? 0}
       terms={terms}
+      rates={rates}
       due={bondPaymentsDue(dueInput)}
       upcoming={nextBondPayments(dueInput)}
       series={recordableSeries(book.series, book.payments)}
