@@ -1,8 +1,30 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { getAuthedContext, rpcErrorResponse } from "@/lib/api";
 import { sendPush, type StoredSub } from "@/lib/push";
+import { syncBondPaymentReminders } from "@/lib/bondReminders";
+import { getSupabaseConfig } from "@/lib/supabase/config";
 
 export const runtime = "nodejs";
+
+// The admin's own "payment due" reminders follow what just changed: a
+// settled trade can create a holder (and with it a payment to remind
+// about), a recorded payment clears its reminder. Runs after the response
+// — the click stays as fast as before — and best effort: the daily cron
+// reconciles the same list every morning anyway. A plain anon client, like
+// the cron's: the reconcile is secret-gated, not session-gated.
+function resyncBondRemindersSoon() {
+  const config = getSupabaseConfig();
+  const secret = process.env.PAYMENT_REMINDER_SECRET;
+  if (!config || !secret) return;
+  after(async () => {
+    const res = await syncBondPaymentReminders(
+      createClient(config.url, config.anonKey),
+      secret,
+    );
+    if (res.error) console.error("[bonds] reminder re-sync failed:", res.error);
+  });
+}
 
 type SubRow = StoredSub & { unread?: number };
 
@@ -113,6 +135,7 @@ export async function POST(req: Request) {
       const fn = body.action === "confirm" ? "confirm_bond_trade" : "reject_bond_trade";
       const { data, error } = await ctx.supabase.rpc(fn, { p_trade_id: tradeId });
       if (error) return rpcErrorResponse(error);
+      if (body.action === "confirm") resyncBondRemindersSoon();
       return NextResponse.json({ result: data });
     }
 
@@ -160,6 +183,7 @@ export async function POST(req: Request) {
         ),
       );
 
+      resyncBondRemindersSoon();
       return NextResponse.json({ result: data });
     }
 

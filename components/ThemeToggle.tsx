@@ -6,35 +6,98 @@ import { isAppRoute } from "@/components/MobileTabBar";
 import { ICON_BTN } from "@/components/iconButton";
 
 // Light/dark switching. The initial theme is applied before paint by the
-// inline script in app/layout.tsx; these buttons just flip the class and
-// persist the choice. Two faces of one control:
+// inline script in app/layout.tsx; the controls here change the class and
+// persist the choice. Three faces of one control:
 //   · ThemeButton — the round header-cluster button on the app pages
-//     (fund header, bank header, the calculator's top bar, the studio's);
+//     (fund header, bank header, the calculator's top bar, the studio's):
+//     one tap flips light ↔ dark;
 //   · ThemeToggle — the floating corner switch, now only for the public
 //     pages (welcome / login / portal / register) that have no header
-//     cluster to carry it.
+//     cluster to carry it;
+//   · the Görünüş card in Tənzimləmələr (components/settings), which also
+//     offers "Sistem" — follow the device again.
+// They share useTheme, and a window event keeps every mounted control in
+// step when one of them changes the theme.
 
-function useTheme() {
+/** What is stored: an explicit choice, or nothing ("system"). */
+export type ThemeMode = "light" | "dark" | "system";
+
+const THEME_EVENT = "irf:theme";
+const STORAGE_KEY = "theme";
+
+// Private-mode storage can refuse writes. The choice then lives here for
+// the life of the page, so the controls still agree with what is on screen.
+let unsavedMode: ThemeMode | null = null;
+
+function currentMode(): ThemeMode {
+  if (unsavedMode) return unsavedMode;
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored === "dark" || stored === "light" ? stored : "system";
+  } catch {
+    return "system";
+  }
+}
+
+const systemPrefersDark = () =>
+  window.matchMedia("(prefers-color-scheme: dark)").matches;
+
+/** Apply a theme choice now and remember it (same rule as the init script). */
+export function setThemeMode(mode: ThemeMode) {
+  const dark = mode === "dark" || (mode === "system" && systemPrefersDark());
+  document.documentElement.classList.toggle("dark", dark);
+  try {
+    if (mode === "system") localStorage.removeItem(STORAGE_KEY);
+    else localStorage.setItem(STORAGE_KEY, mode);
+    unsavedMode = null;
+  } catch {
+    unsavedMode = mode;
+  }
+  window.dispatchEvent(new Event(THEME_EVENT));
+}
+
+export function useTheme() {
   // null until mounted so the icon never disagrees with the real class
   // (the server doesn't know the theme).
-  const [dark, setDark] = useState<boolean | null>(null);
+  const [state, setState] = useState<{ dark: boolean; mode: ThemeMode } | null>(
+    null,
+  );
 
   useEffect(() => {
-    setDark(document.documentElement.classList.contains("dark"));
+    const read = () =>
+      setState({
+        dark: document.documentElement.classList.contains("dark"),
+        mode: currentMode(),
+      });
+    read();
+
+    // On "Sistem" the page follows the device live, not only on reload.
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onSystemChange = () => {
+      if (currentMode() !== "system") return;
+      document.documentElement.classList.toggle("dark", media.matches);
+      read();
+    };
+
+    window.addEventListener(THEME_EVENT, read);
+    media.addEventListener("change", onSystemChange);
+    return () => {
+      window.removeEventListener(THEME_EVENT, read);
+      media.removeEventListener("change", onSystemChange);
+    };
   }, []);
 
   const toggle = () => {
     const next = !document.documentElement.classList.contains("dark");
-    document.documentElement.classList.toggle("dark", next);
-    try {
-      localStorage.setItem("theme", next ? "dark" : "light");
-    } catch {
-      // Private-mode storage failures just mean the choice isn't persisted.
-    }
-    setDark(next);
+    setThemeMode(next ? "dark" : "light");
   };
 
-  return { dark, toggle };
+  return {
+    dark: state?.dark ?? null,
+    mode: state?.mode ?? null,
+    toggle,
+    setMode: setThemeMode,
+  };
 }
 
 function ThemeIcon({ dark, size }: { dark: boolean | null; size: number }) {

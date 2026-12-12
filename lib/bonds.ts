@@ -1,10 +1,11 @@
-import type { User } from "@supabase/supabase-js";
+import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { createClient } from "@supabase/supabase-js";
 import { unstable_cache } from "next/cache";
 import { createSupabaseServerClient, getRequestUser } from "@/lib/supabase/server";
 import { getSupabaseConfig } from "@/lib/supabase/config";
 import { FUND_PRINCIPAL_NAME } from "@/lib/holdings";
 import type { FlowBondPayment, FlowBondTrade } from "@/lib/bankFlows";
+import type { DueSeries, DueTrade } from "@/lib/bondPaymentsDue";
 
 // İsmayılBank bonds (istiqraz): server data layer for /bonds, modeled on
 // lib/market.ts. All reads run under the user's session so RLS scopes
@@ -399,6 +400,127 @@ export async function getBondMarketData(): Promise<BondMarketData | null> {
     myTrades,
     payments,
     adminPending,
+  };
+}
+
+export type BondPaymentAdminData = {
+  /** false when any of the three reads failed — the lists are then partial. */
+  ok: boolean;
+  series: DueSeries[];
+  /** Settled trades only. */
+  settledTrades: DueTrade[];
+  payments: BondPaymentRow[];
+};
+
+// PostgREST caps a response (1000 rows by default), and these two tables
+// only grow: one payment row per holder per coupon date. The payment list
+// must see the whole book — a recorded date that fell off the end of a
+// capped response would come back as an unpaid, overdue payment — so the
+// read pages through until it holds as many rows as the table reports. A
+// book that will not come whole reads as a failed load, never a short one.
+const BOOK_PAGE = 1000;
+const BOOK_MAX_PAGES = 100;
+
+type BookPage = {
+  data: unknown[] | null;
+  error: unknown;
+  count: number | null;
+};
+
+async function readWholeBook(
+  page: (from: number, to: number) => PromiseLike<BookPage>,
+): Promise<{ data: unknown[]; error: unknown }> {
+  const rows: unknown[] = [];
+  for (let i = 0; i < BOOK_MAX_PAGES; i++) {
+    const { data, error, count } = await page(rows.length, rows.length + BOOK_PAGE - 1);
+    if (error) return { data: rows, error };
+    const batch = data ?? [];
+    rows.push(...batch);
+    if (count == null) {
+      return { data: rows, error: new Error("row count missing from the response") };
+    }
+    if (rows.length >= count) return { data: rows, error: null };
+    if (batch.length === 0) break;
+  }
+  return { data: rows, error: new Error("table did not come whole") };
+}
+
+/**
+ * The three tables behind the admin's payment list in Tənzimləmələr (every
+ * series, every settled trade, every recorded payment) — the inputs of
+ * lib/bondPaymentsDue. Runs under the caller's session: the per-row RLS is
+ * own-or-admin, so only İsmayıl's render sees the whole book, which is the
+ * only render that uses it. Lighter than getBondMarketData (no order books).
+ */
+export async function getBondPaymentAdminData(
+  supabase: SupabaseClient,
+): Promise<BondPaymentAdminData> {
+  const [seriesRes, tradesRes, paymentsRes] = await Promise.all([
+    supabase
+      .from("bond_series")
+      .select(
+        "id, name, face_value_azn, coupon_rate_pct, coupon_period_months, issue_date, maturity_date, status",
+      )
+      .order("issue_date", { ascending: true }),
+    readWholeBook((from, to) =>
+      supabase
+        .from("bond_trades")
+        .select(
+          "series_id, buyer_name, seller_name, units, counterparty_kind, created_at, settled_at",
+          { count: "exact" },
+        )
+        .eq("status", "settled")
+        .order("created_at", { ascending: true })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+    readWholeBook((from, to) =>
+      supabase
+        .from("bond_payments")
+        .select(
+          "id, series_id, payment_kind, due_date, holder_name, units, amount_azn, paid_at",
+          { count: "exact" },
+        )
+        .order("paid_at", { ascending: false })
+        .order("id", { ascending: true })
+        .range(from, to),
+    ),
+  ]);
+  if (seriesRes.error) console.error("[bonds] bond_series select failed:", seriesRes.error);
+  if (tradesRes.error) console.error("[bonds] bond_trades select failed:", tradesRes.error);
+  if (paymentsRes.error) console.error("[bonds] bond_payments select failed:", paymentsRes.error);
+
+  return {
+    ok: !seriesRes.error && !tradesRes.error && !paymentsRes.error,
+    series: ((seriesRes.data ?? []) as Record<string, unknown>[]).map((s) => ({
+      id: String(s.id ?? ""),
+      name: String(s.name ?? ""),
+      face_value_azn: num(s.face_value_azn),
+      coupon_rate_pct: num(s.coupon_rate_pct),
+      coupon_period_months: num(s.coupon_period_months),
+      issue_date: String(s.issue_date ?? ""),
+      maturity_date: String(s.maturity_date ?? ""),
+      status: (s.status as DueSeries["status"]) ?? "active",
+    })),
+    settledTrades: ((tradesRes.data ?? []) as Record<string, unknown>[]).map((t) => ({
+      series_id: String(t.series_id ?? ""),
+      buyer_name: String(t.buyer_name ?? ""),
+      seller_name: String(t.seller_name ?? ""),
+      units: num(t.units),
+      counterparty_kind: t.counterparty_kind === "p2p" ? "p2p" : "primary",
+      created_at: String(t.created_at ?? ""),
+      settled_at: t.settled_at == null ? null : String(t.settled_at),
+    })),
+    payments: ((paymentsRes.data ?? []) as Record<string, unknown>[]).map((p) => ({
+      id: String(p.id ?? ""),
+      series_id: String(p.series_id ?? ""),
+      payment_kind: p.payment_kind === "principal" ? "principal" : "coupon",
+      due_date: String(p.due_date ?? ""),
+      holder_name: String(p.holder_name ?? ""),
+      units: num(p.units),
+      amount_azn: num(p.amount_azn),
+      paid_at: String(p.paid_at ?? ""),
+    })),
   };
 }
 

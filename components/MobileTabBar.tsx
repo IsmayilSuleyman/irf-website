@@ -19,9 +19,16 @@ import { usePathname, useSearchParams } from "next/navigation";
 // token refresh on every public page).
 
 export function isAppRoute(pathname: string): boolean {
-  return ["/dashboard", "/market", "/bank", "/bonds", "/ismayilbank"].some((p) =>
-    pathname.startsWith(p),
-  );
+  // /settings (Tənzimləmələr, admin only) wears the fund header, so it gets
+  // the fund dock too — no tab is lit there.
+  return [
+    "/dashboard",
+    "/market",
+    "/bank",
+    "/bonds",
+    "/ismayilbank",
+    "/settings",
+  ].some((p) => pathname.startsWith(p));
 }
 
 export function isBankRoute(pathname: string): boolean {

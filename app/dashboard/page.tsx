@@ -260,6 +260,10 @@ export default async function DashboardPage({
       getAssetTransactions(),
     ]);
   const canEditStrategy = isAdmin;
+  // The header gear opens Tənzimləmələr, which gates on is_fund_admin() —
+  // so the gear asks the database the same question (market_status carries
+  // the answer) rather than the owner-email check above.
+  const showSettings = marketQuotes?.isAdmin ?? false;
 
   // Shared by the policy card and the carousel's "Bazar siqnalları" slide.
   const policyReport = computePolicyReport(holdings);
@@ -418,7 +422,7 @@ export default async function DashboardPage({
     const sheetUnavailable = fund.holders.length === 0;
     return (
       <main className="px-6">
-        <Header dateLabel={dateLabel} />
+        <Header dateLabel={dateLabel} settings={showSettings} />
         <div className="mx-auto max-w-5xl py-16 text-center">
           {sheetUnavailable ? (
             <>
@@ -979,6 +983,7 @@ export default async function DashboardPage({
         fundView={fundView}
         privacy
         initials={initials}
+        settings={showSettings}
       />
 
       {/* The 3-5s ticker: subscribed figures retick between full refreshes.
