@@ -7,6 +7,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 // daily rewards use — an append-only ledger İsmayıl settles into the
 // Sheet deposit. Accrual is lazy: the /bank render calls the RPC, which
 // back-fills any missed days (bounded) and is idempotent per (user, day).
+//
+// The RPC is SERVER-ONLY (20261212130000_bank_interest_server_only.sql).
+// The deposit it accrues on is whatever its caller says, so the database
+// only listens to the app server: the call carries PAYMENT_REMINDER_SECRET,
+// which no browser session has. Never call it from client code, and never
+// pass it a figure that did not come from the Sheet read on this server.
 
 import { DAILY_DEPOSIT_EFFECTIVE_ANNUAL_PCT } from "@/lib/bankTermsData";
 import type { FlowLedgerRow } from "@/lib/bankFlows";
@@ -51,6 +57,12 @@ function prevDayIso(iso: string): string {
  * can't see the Sheet — and both the call and the read happen in one round
  * so today's credit shows on the very render that created it.
  *
+ * SERVER ONLY. `userId` must be the login this request just verified, and
+ * `holderName` / `depositAzn` that login's own row as read from the Sheet
+ * on this server — the database trusts all three because of the secret
+ * sent with them. Without the secret (env var missing) nothing accrues:
+ * the days stay open and are booked by the first render that has it.
+ *
  * Only ON-DEMAND deposits accrue: a Sheet row with a term product (rate /
  * müddət filled) is governed by its own contract, so the caller uses
  * getBankInterestState instead — the differentiation lives entirely in
@@ -63,13 +75,22 @@ export async function accrueAndGetBankInterest(
   depositAzn: number,
   now = new Date(),
 ): Promise<BankInterestState> {
-  const { error: accrueError } = await supabase.rpc("accrue_bank_interest", {
-    p_holder_name: holderName,
-    p_deposit_azn: Math.max(0, depositAzn),
-  });
-  if (accrueError) {
-    console.error("[bank-interest] accrual failed:", accrueError);
-    // Fall through: stale rows still beat no rows.
+  const secret = process.env.PAYMENT_REMINDER_SECRET;
+  if (!secret) {
+    console.error(
+      "[bank-interest] PAYMENT_REMINDER_SECRET is not configured, accrual skipped",
+    );
+  } else {
+    const { error: accrueError } = await supabase.rpc("accrue_bank_interest", {
+      p_secret: secret,
+      p_user_id: userId,
+      p_holder_name: holderName,
+      p_deposit_azn: Math.max(0, depositAzn),
+    });
+    if (accrueError) {
+      console.error("[bank-interest] accrual failed:", accrueError);
+      // Fall through: stale rows still beat no rows.
+    }
   }
   return getBankInterestState(supabase, userId, now);
 }
