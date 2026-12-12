@@ -67,6 +67,24 @@ create table public.bank_product_terms (
   updated_at timestamp with time zone default now() not null
 );
 
+create table public.bank_rate_policy (
+  id boolean default true not null,
+  auto boolean default false not null,
+  full_liquidity_pct numeric(5,2) default 60 not null,
+  empty_liquidity_pct numeric(5,2) default 0 not null,
+  step_pct numeric(4,2) default 0.5 not null,
+  credit_min_pct numeric(5,2) default 9 not null,
+  credit_max_pct numeric(5,2) default 18 not null,
+  deposit_min_pct numeric(5,2) default 11 not null,
+  deposit_max_pct numeric(5,2) default 16 not null,
+  credit_ladder jsonb not null,
+  deposit_ladder jsonb not null,
+  priced_at timestamp with time zone,
+  priced_snapshot_date date,
+  priced_liquidity_pct numeric(5,2),
+  updated_at timestamp with time zone default now() not null
+);
+
 create table public.bond_orders (
   id uuid default gen_random_uuid() not null,
   series_id uuid not null,
@@ -1520,6 +1538,10 @@ begin
   if not public.is_fund_admin() then
     raise exception 'not authorized' using errcode = '42501';
   end if;
+  -- bank_rate_policy
+  if exists (select 1 from public.bank_rate_policy where id and auto) then
+    raise exception 'Avtomatik rejim açıqdır: dərəcələri likvidlik təyin edir. Əl ilə dəyişmək üçün əvvəlcə avtomatik rejimi söndürün.';
+  end if;
   if p_product not in ('deposit','credit') then
     raise exception 'Yanlış məhsul: %', p_product;
   end if;
@@ -1565,6 +1587,20 @@ begin
 
   return json_build_object('ok', true, 'product', p_product, 'count', v_count);
 end; $function$;
+
+CREATE OR REPLACE FUNCTION public.admin_set_bank_rate_policy(p_policy jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+begin
+  if not public.is_fund_admin() then
+    raise exception 'not authorized' using errcode = '42501';
+  end if;
+  return public.set_bank_rate_policy(p_policy, auth.uid());
+end;
+$function$;
 
 CREATE OR REPLACE FUNCTION public.admin_set_credit_offer(p_holder text, p_mode text, p_value numeric)
  RETURNS json
@@ -1922,6 +1958,155 @@ AS $function$
       select sum(c.amount_azn) from public.daily_reward_claims c, p
       where c.settled_at is not null and public.norm(c.holder_name) = p.n), 0)
   );
+$function$;
+
+CREATE OR REPLACE FUNCTION public.bank_liquidity_pct(p_deposits_azn numeric, p_bond_funding_azn numeric, p_loans_azn numeric)
+ RETURNS numeric
+ LANGUAGE plpgsql
+ IMMUTABLE
+ SET search_path TO 'pg_catalog', 'pg_temp'
+AS $function$
+declare
+  -- whole qepik
+  v_funding bigint := round((coalesce(p_deposits_azn, 0) + coalesce(p_bond_funding_azn, 0)) * 100)::bigint;
+  v_loans   bigint := round(coalesce(p_loans_azn, 0) * 100)::bigint;
+  v_free    bigint;
+begin
+  if v_funding <= 0 then
+    return 0;
+  end if;
+  v_free := greatest(0, least(v_funding, v_funding - v_loans));
+  -- hundredths of a percent, rounded half up in whole numbers
+  return round(((2 * 10000 * v_free + v_funding) / (2 * v_funding))::numeric / 100, 2);
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.bank_rate_policy_settings()
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+  select jsonb_build_object(
+    'auto', p.auto,
+    'full_liquidity_pct', trim_scale(p.full_liquidity_pct),
+    'empty_liquidity_pct', trim_scale(p.empty_liquidity_pct),
+    'step_pct', trim_scale(p.step_pct),
+    'credit_min_pct', trim_scale(p.credit_min_pct),
+    'credit_max_pct', trim_scale(p.credit_max_pct),
+    'deposit_min_pct', trim_scale(p.deposit_min_pct),
+    'deposit_max_pct', trim_scale(p.deposit_max_pct),
+    'credit_ladder', p.credit_ladder,
+    'deposit_ladder', p.deposit_ladder)
+  from public.bank_rate_policy p
+  where p.id
+$function$;
+
+CREATE OR REPLACE FUNCTION public.bank_rates_compute(p_liquidity_pct numeric, p_min_pct numeric, p_max_pct numeric, p_full_pct numeric, p_empty_pct numeric, p_step_pct numeric, p_ladder jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ IMMUTABLE
+ SET search_path TO 'pg_catalog', 'pg_temp'
+AS $function$
+declare
+  -- whole hundredths of a percent
+  v_liq   bigint := greatest(0, least(10000, round(coalesce(p_liquidity_pct, 0) * 100)))::bigint;
+  v_min   bigint := round(p_min_pct * 100)::bigint;
+  v_max   bigint := round(p_max_pct * 100)::bigint;
+  v_full  bigint := round(p_full_pct * 100)::bigint;
+  v_empty bigint := round(p_empty_pct * 100)::bigint;
+  v_step  bigint := round(p_step_pct * 100)::bigint;
+  v_den   bigint;
+  v_num   bigint;
+  v_top   bigint;  -- the largest term premium
+  v_range bigint;  -- how far the whole ladder can move
+  v_shift bigint;
+begin
+  v_den := v_full - v_empty;
+  if v_den is null or v_den <= 0 or v_step is null or v_step <= 0
+     or v_min is null or v_max is null or v_max < v_min
+     or p_ladder is null or jsonb_typeof(p_ladder) <> 'array'
+     or jsonb_array_length(p_ladder) = 0 then
+    raise exception 'invalid rate policy';
+  end if;
+
+  select coalesce(max(round((e->>'premium_pct')::numeric * 100)), 0)::bigint
+    into v_top
+    from jsonb_array_elements(p_ladder) e;
+  v_range := v_max - v_min - v_top;
+  if v_range < 0 then
+    raise exception 'term premiums do not fit between the bounds';
+  end if;
+
+  -- scarcity = v_num / v_den, between 0 and 1
+  v_num := greatest(0, least(v_den, v_full - v_liq));
+  if v_num = v_den then
+    v_shift := v_range;
+  else
+    -- v_range * scarcity, rounded half up to a whole step
+    v_shift := least(v_range,
+      ((2 * v_range * v_num + v_den * v_step) / (2 * v_den * v_step)) * v_step);
+  end if;
+
+  return (
+    select jsonb_agg(jsonb_build_object(
+             'term_months', (e->>'term_months')::int,
+             'annual_rate_pct', trim_scale(
+               (v_min + round((e->>'premium_pct')::numeric * 100)::bigint + v_shift)::numeric / 100))
+             order by (e->>'term_months')::int)
+    from jsonb_array_elements(p_ladder) e);
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.bank_rates_watchdog(p_secret text)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_secret text;
+  v_auto   boolean;
+  v_priced timestamptz;
+  v_stale  boolean;
+  v_admin  uuid;
+  v_ins    uuid;
+  v_title  constant text := 'Faiz dərəcələri yenilənmir';
+  v_body   text;
+begin
+  select value into v_secret
+    from private.app_secrets
+   where name = 'payment_reminder_secret';
+  if v_secret is null or p_secret is null or p_secret <> v_secret then
+    raise exception 'not authorized' using errcode = '42501';
+  end if;
+
+  select auto, priced_at into v_auto, v_priced
+    from public.bank_rate_policy where id;
+  v_stale := coalesce(v_auto, false)
+             and (v_priced is null or v_priced < now() - interval '50 hours');
+
+  if v_stale then
+    v_body := format(
+      'Avtomatik faiz dərəcələri 2 gündən çoxdur hesablanmır — gündəlik bank qeydi işləmir. Son hesablama: %s. Dərəcələr son vəziyyətində qalıb.',
+      coalesce(to_char(v_priced at time zone 'Asia/Baku', 'DD.MM.YYYY HH24:MI'), 'yoxdur'));
+    v_admin := public.fund_admin_user_id();
+    if v_admin is not null then
+      insert into public.notifications (user_id, kind, title, body, dedupe_key)
+      values (v_admin, 'announcement', v_title, v_body,
+              'bank-rates-stale:' || to_char(now() at time zone 'utc', 'YYYY-MM-DD'))
+      on conflict (dedupe_key) do nothing
+      returning id into v_ins;
+    end if;
+  end if;
+
+  return jsonb_build_object(
+    'stale', v_stale,
+    'priced_at', v_priced,
+    'notify', v_ins is not null,
+    'title', v_title,
+    'body', v_body);
+end;
 $function$;
 
 CREATE OR REPLACE FUNCTION public.bank_unsettled_totals()
@@ -3102,6 +3287,7 @@ declare
   v_interest numeric;
   v_rewards numeric;
   v_inserted boolean;
+  v_rates jsonb;  -- bank_rate_policy
 begin
   select decrypted_secret into v_expected
   from vault.decrypted_secrets where name = 'minute-cron-bearer';
@@ -3134,7 +3320,15 @@ begin
   on conflict (snapshot_date) do nothing;
   v_inserted := found;
 
-  return json_build_object('recorded', v_inserted, 'snapshot_date', v_day);
+  -- bank_rate_policy
+  begin
+    v_rates := public.reprice_bank_rates(null);
+  exception when others then
+    v_rates := jsonb_build_object('error', sqlerrm);
+  end;
+
+  return json_build_object('recorded', v_inserted, 'snapshot_date', v_day,
+                           'rates', v_rates);  -- bank_rate_policy
 end;
 $function$;
 
@@ -3615,6 +3809,84 @@ begin
   return json_build_object('ok', true);
 end; $function$;
 
+CREATE OR REPLACE FUNCTION public.reprice_bank_rates(p_actor uuid DEFAULT NULL::uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_pol     public.bank_rate_policy%rowtype;
+  v_snap    record;
+  v_liq     numeric;
+  v_prod    text;
+  v_old     jsonb;
+  v_new     jsonb;
+  v_changed text[] := array[]::text[];
+begin
+  select * into v_pol from public.bank_rate_policy where id for update;
+  if not found or not v_pol.auto then
+    return jsonb_build_object('auto', false);
+  end if;
+
+  select s.snapshot_date, s.deposits_azn, s.bond_funding_azn, s.loans_azn
+    into v_snap
+    from public.bank_daily_snapshots s
+   order by s.snapshot_date desc
+   limit 1;
+  if not found then
+    return jsonb_build_object('auto', true, 'priced', false, 'reason', 'no_snapshot');
+  end if;
+
+  v_liq := public.bank_liquidity_pct(
+    v_snap.deposits_azn, v_snap.bond_funding_azn, v_snap.loans_azn);
+
+  foreach v_prod in array array['credit', 'deposit'] loop
+    v_new := public.bank_rates_compute(
+      v_liq,
+      case v_prod when 'credit' then v_pol.credit_min_pct else v_pol.deposit_min_pct end,
+      case v_prod when 'credit' then v_pol.credit_max_pct else v_pol.deposit_max_pct end,
+      v_pol.full_liquidity_pct, v_pol.empty_liquidity_pct, v_pol.step_pct,
+      case v_prod when 'credit' then v_pol.credit_ladder else v_pol.deposit_ladder end);
+
+    select jsonb_agg(jsonb_build_object(
+             'term_months', t.term_months,
+             'annual_rate_pct', trim_scale(t.annual_rate_pct))
+             order by t.term_months)
+      into v_old
+      from public.bank_product_terms t
+     where t.product = v_prod;
+
+    if v_new is distinct from v_old then
+      delete from public.bank_product_terms where product = v_prod;
+      insert into public.bank_product_terms (product, term_months, annual_rate_pct, updated_at)
+      select v_prod, x.term_months, x.annual_rate_pct, now()
+      from jsonb_to_recordset(v_new) as x(term_months int, annual_rate_pct numeric);
+
+      insert into public.settings_changes (changed_by, setting, old_value, new_value)
+      values (
+        p_actor, v_prod || '_rates_auto',
+        jsonb_build_object('liquidity_pct', v_pol.priced_liquidity_pct, 'rates', v_old),
+        jsonb_build_object('liquidity_pct', v_liq,
+                           'snapshot_date', v_snap.snapshot_date, 'rates', v_new));
+      v_changed := v_changed || v_prod;
+    end if;
+  end loop;
+
+  update public.bank_rate_policy
+     set priced_at = now(),
+         priced_snapshot_date = v_snap.snapshot_date,
+         priced_liquidity_pct = v_liq
+   where id;
+
+  return jsonb_build_object(
+    'auto', true, 'priced', true,
+    'liquidity_pct', v_liq,
+    'snapshot_date', v_snap.snapshot_date,
+    'changed', to_jsonb(v_changed));
+end;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.rls_auto_enable()
  RETURNS event_trigger
  LANGUAGE plpgsql
@@ -3699,6 +3971,137 @@ begin
   end if;
 
   return json_build_object('ok', true, 'id', v_id);
+end;
+$function$;
+
+CREATE OR REPLACE FUNCTION public.set_bank_rate_policy(p_policy jsonb, p_actor uuid)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_next  public.bank_rate_policy%rowtype;
+  v_old   jsonb;
+  v_new   jsonb;
+  v_prod  text;
+  v_name  text;
+  v_in    jsonb;
+  v_lad   jsonb;
+  v_rows  int;
+  v_terms int;
+  v_bad   boolean;
+  v_top   numeric;
+  v_min   numeric;
+  v_max   numeric;
+  v_rates jsonb;
+begin
+  if p_policy is null or jsonb_typeof(p_policy) <> 'object' then
+    raise exception 'Yanlış sorğu';
+  end if;
+
+  v_next.auto                := coalesce((p_policy->>'auto')::boolean, false);
+  v_next.full_liquidity_pct  := round((p_policy->>'full_liquidity_pct')::numeric, 2);
+  v_next.empty_liquidity_pct := round((p_policy->>'empty_liquidity_pct')::numeric, 2);
+  v_next.step_pct            := round((p_policy->>'step_pct')::numeric, 2);
+  v_next.credit_min_pct      := round((p_policy->>'credit_min_pct')::numeric, 2);
+  v_next.credit_max_pct      := round((p_policy->>'credit_max_pct')::numeric, 2);
+  v_next.deposit_min_pct     := round((p_policy->>'deposit_min_pct')::numeric, 2);
+  v_next.deposit_max_pct     := round((p_policy->>'deposit_max_pct')::numeric, 2);
+
+  if v_next.full_liquidity_pct is null or v_next.empty_liquidity_pct is null
+     or v_next.step_pct is null
+     or v_next.credit_min_pct is null or v_next.credit_max_pct is null
+     or v_next.deposit_min_pct is null or v_next.deposit_max_pct is null then
+    raise exception 'Bütün xanalar doldurulmalıdır';
+  end if;
+  if v_next.empty_liquidity_pct < 0 or v_next.full_liquidity_pct > 100
+     or v_next.empty_liquidity_pct >= v_next.full_liquidity_pct then
+    raise exception 'Likvidlik aralığı yanlışdır: aşağı hədd yuxarı həddən kiçik, hər ikisi 0–100 arasında olmalıdır';
+  end if;
+  if v_next.step_pct not in (0.25, 0.5, 1) then
+    raise exception 'Addım 0,25, 0,5 və ya 1 faiz bəndi ola bilər';
+  end if;
+
+  foreach v_prod in array array['credit', 'deposit'] loop
+    v_name := case v_prod when 'credit' then 'Kredit' else 'Depozit' end;
+    v_min  := case v_prod when 'credit' then v_next.credit_min_pct else v_next.deposit_min_pct end;
+    v_max  := case v_prod when 'credit' then v_next.credit_max_pct else v_next.deposit_max_pct end;
+    v_in   := p_policy->(v_prod || '_ladder');
+
+    if v_min < 0 or v_max > 100 or v_min > v_max then
+      raise exception '%: faiz həddi yanlışdır (0–100 arasında, aşağı hədd yuxarıdan böyük olmamalıdır)', v_name;
+    end if;
+    if v_in is null or jsonb_typeof(v_in) <> 'array' or jsonb_array_length(v_in) = 0 then
+      raise exception '%: ən azı bir müddət olmalıdır', v_name;
+    end if;
+    if jsonb_array_length(v_in) > 60 then
+      raise exception '%: həddindən çox sətir (maksimum 60)', v_name;
+    end if;
+
+    select jsonb_agg(jsonb_build_object(
+             'term_months', x.term_months,
+             'premium_pct', trim_scale(round(x.premium_pct, 2)))
+             order by x.term_months),
+           count(*), count(distinct x.term_months),
+           coalesce(bool_or(x.term_months is null or x.premium_pct is null
+                            or x.term_months < 1 or x.term_months > 120
+                            or x.premium_pct < 0 or x.premium_pct > 100), true),
+           max(round(x.premium_pct, 2))
+      into v_lad, v_rows, v_terms, v_bad, v_top
+      from jsonb_to_recordset(v_in) as x(term_months int, premium_pct numeric);
+
+    if v_bad then
+      raise exception '%: hər sətirdə müddət 1–120 ay, əlavə isə 0–100 arasında olmalıdır', v_name;
+    end if;
+    if v_terms <> v_rows then
+      raise exception '%: eyni müddət iki dəfə daxil edilib', v_name;
+    end if;
+    if v_top > v_max - v_min then
+      raise exception '%: ən böyük müddət əlavəsi (%) hədlər arasındakı fərqdən (%) çoxdur',
+        v_name, trim_scale(v_top), trim_scale(v_max - v_min);
+    end if;
+
+    if v_prod = 'credit' then
+      v_next.credit_ladder := v_lad;
+    else
+      v_next.deposit_ladder := v_lad;
+    end if;
+  end loop;
+
+  perform 1 from public.bank_rate_policy where id for update;
+  v_old := public.bank_rate_policy_settings();
+
+  insert into public.bank_rate_policy as t (
+    id, auto, full_liquidity_pct, empty_liquidity_pct, step_pct,
+    credit_min_pct, credit_max_pct, deposit_min_pct, deposit_max_pct,
+    credit_ladder, deposit_ladder, updated_at)
+  values (
+    true, v_next.auto, v_next.full_liquidity_pct, v_next.empty_liquidity_pct, v_next.step_pct,
+    v_next.credit_min_pct, v_next.credit_max_pct, v_next.deposit_min_pct, v_next.deposit_max_pct,
+    v_next.credit_ladder, v_next.deposit_ladder, now())
+  on conflict (id) do update set
+    auto = excluded.auto,
+    full_liquidity_pct = excluded.full_liquidity_pct,
+    empty_liquidity_pct = excluded.empty_liquidity_pct,
+    step_pct = excluded.step_pct,
+    credit_min_pct = excluded.credit_min_pct,
+    credit_max_pct = excluded.credit_max_pct,
+    deposit_min_pct = excluded.deposit_min_pct,
+    deposit_max_pct = excluded.deposit_max_pct,
+    credit_ladder = excluded.credit_ladder,
+    deposit_ladder = excluded.deposit_ladder,
+    updated_at = now();
+
+  v_new := public.bank_rate_policy_settings();
+  if v_new is distinct from v_old then
+    insert into public.settings_changes (changed_by, setting, old_value, new_value)
+    values (p_actor, 'bank_rate_policy', v_old, v_new);
+  end if;
+
+  v_rates := public.reprice_bank_rates(p_actor);
+
+  return jsonb_build_object('ok', true, 'policy', v_new, 'rates', v_rates);
 end;
 $function$;
 
@@ -4310,6 +4713,13 @@ alter table public.bank_product_terms add constraint bank_product_terms_pkey PRI
 alter table public.bank_product_terms add constraint bank_product_terms_annual_rate_pct_check CHECK (((annual_rate_pct >= (0)::numeric) AND (annual_rate_pct <= (100)::numeric)));
 alter table public.bank_product_terms add constraint bank_product_terms_product_check CHECK ((product = ANY (ARRAY['deposit'::text, 'credit'::text])));
 alter table public.bank_product_terms add constraint bank_product_terms_term_months_check CHECK (((term_months >= 1) AND (term_months <= 120)));
+alter table public.bank_rate_policy add constraint bank_rate_policy_pkey PRIMARY KEY (id);
+alter table public.bank_rate_policy add constraint bank_rate_policy_credit_bounds CHECK (((credit_min_pct >= (0)::numeric) AND (credit_max_pct <= (100)::numeric) AND (credit_min_pct <= credit_max_pct)));
+alter table public.bank_rate_policy add constraint bank_rate_policy_deposit_bounds CHECK (((deposit_min_pct >= (0)::numeric) AND (deposit_max_pct <= (100)::numeric) AND (deposit_min_pct <= deposit_max_pct)));
+alter table public.bank_rate_policy add constraint bank_rate_policy_ladders CHECK (((jsonb_typeof(credit_ladder) = 'array'::text) AND (jsonb_typeof(deposit_ladder) = 'array'::text)));
+alter table public.bank_rate_policy add constraint bank_rate_policy_liquidity_range CHECK (((empty_liquidity_pct >= (0)::numeric) AND (full_liquidity_pct <= (100)::numeric) AND (empty_liquidity_pct < full_liquidity_pct)));
+alter table public.bank_rate_policy add constraint bank_rate_policy_single_row CHECK (id);
+alter table public.bank_rate_policy add constraint bank_rate_policy_step CHECK ((step_pct = ANY (ARRAY[0.25, 0.5, (1)::numeric])));
 alter table public.bond_orders add constraint bond_orders_pkey PRIMARY KEY (id);
 alter table public.bond_orders add constraint bond_orders_price_check CHECK ((price > (0)::numeric));
 alter table public.bond_orders add constraint bond_orders_remaining_units_check CHECK ((remaining_units >= 0));
@@ -4444,6 +4854,7 @@ alter table public.admin_users enable row level security;
 alter table public.bank_daily_snapshots enable row level security;
 alter table public.bank_interest_accruals enable row level security;
 alter table public.bank_product_terms enable row level security;
+alter table public.bank_rate_policy enable row level security;
 alter table public.bond_orders enable row level security;
 alter table public.bond_payments enable row level security;
 alter table public.bond_series enable row level security;
@@ -4474,6 +4885,8 @@ create policy "bank_interest_accruals read" on public.bank_interest_accruals as 
   using (((auth.uid() = user_id) OR public.is_fund_admin()));
 create policy "bank_product_terms read" on public.bank_product_terms as permissive for select to anon, authenticated
   using (true);
+create policy "bank_rate_policy admin read" on public.bank_rate_policy as permissive for select to authenticated
+  using (( SELECT public.is_fund_admin() AS is_fund_admin));
 create policy "bond_orders select own" on public.bond_orders as permissive for select to authenticated
   using (((user_id = auth.uid()) OR public.is_fund_admin()));
 create policy "bond_payments select own" on public.bond_payments as permissive for select to authenticated
@@ -4558,6 +4971,9 @@ revoke all on table public.bank_product_terms from public, anon, authenticated, 
 grant select on table public.bank_product_terms to anon;
 grant select on table public.bank_product_terms to authenticated;
 grant delete, insert, maintain, references, select, trigger, truncate, update on table public.bank_product_terms to service_role;
+revoke all on table public.bank_rate_policy from public, anon, authenticated, service_role;
+grant select on table public.bank_rate_policy to authenticated;
+grant delete, insert, maintain, references, select, trigger, truncate, update on table public.bank_rate_policy to service_role;
 revoke all on table public.bond_orders from public, anon, authenticated, service_role;
 grant select on table public.bond_orders to authenticated;
 grant delete, insert, maintain, references, select, trigger, truncate, update on table public.bond_orders to service_role;
@@ -4624,8 +5040,6 @@ revoke all on table public.settings_changes from public, anon, authenticated, se
 grant select on table public.settings_changes to authenticated;
 grant delete, insert, maintain, references, select, trigger, truncate, update on table public.settings_changes to service_role;
 revoke all on sequence public.settings_changes_id_seq from public, anon, authenticated, service_role;
-grant select, update, usage on sequence public.settings_changes_id_seq to anon;
-grant select, update, usage on sequence public.settings_changes_id_seq to authenticated;
 grant select, update, usage on sequence public.settings_changes_id_seq to service_role;
 revoke all on table public.trades from public, anon, authenticated, service_role;
 grant select on table public.trades to authenticated;
@@ -4662,6 +5076,8 @@ revoke all on function public.admin_send_user_notice(text,text,text) from public
 grant execute on function public.admin_send_user_notice(text,text,text) to authenticated, service_role;
 revoke all on function public.admin_set_bank_product_terms(text,jsonb) from public, anon, authenticated, service_role;
 grant execute on function public.admin_set_bank_product_terms(text,jsonb) to authenticated, service_role;
+revoke all on function public.admin_set_bank_rate_policy(jsonb) from public, anon, authenticated, service_role;
+grant execute on function public.admin_set_bank_rate_policy(jsonb) to authenticated, service_role;
 revoke all on function public.admin_set_credit_offer(text,text,numeric) from public, anon, authenticated, service_role;
 grant execute on function public.admin_set_credit_offer(text,text,numeric) to authenticated, service_role;
 revoke all on function public.admin_set_external(uuid,boolean) from public, anon, authenticated, service_role;
@@ -4682,6 +5098,14 @@ revoke all on function public.backup_watchdog(text) from public, anon, authentic
 grant execute on function public.backup_watchdog(text) to anon, authenticated;
 revoke all on function public.bank_founder_position() from public, anon, authenticated, service_role;
 grant execute on function public.bank_founder_position() to authenticated, service_role;
+revoke all on function public.bank_liquidity_pct(numeric,numeric,numeric) from public, anon, authenticated, service_role;
+grant execute on function public.bank_liquidity_pct(numeric,numeric,numeric) to service_role;
+revoke all on function public.bank_rate_policy_settings() from public, anon, authenticated, service_role;
+grant execute on function public.bank_rate_policy_settings() to service_role;
+revoke all on function public.bank_rates_compute(numeric,numeric,numeric,numeric,numeric,numeric,jsonb) from public, anon, authenticated, service_role;
+grant execute on function public.bank_rates_compute(numeric,numeric,numeric,numeric,numeric,numeric,jsonb) to service_role;
+revoke all on function public.bank_rates_watchdog(text) from public, anon, authenticated, service_role;
+grant execute on function public.bank_rates_watchdog(text) to anon, authenticated, service_role;
 revoke all on function public.bank_unsettled_totals() from public, anon, authenticated, service_role;
 grant execute on function public.bank_unsettled_totals() to authenticated, service_role;
 revoke all on function public.bond_available_to_sell(uuid,text) from public, anon, authenticated, service_role;
@@ -4782,10 +5206,14 @@ revoke all on function public.reject_bond_trade(uuid) from public, anon, authent
 grant execute on function public.reject_bond_trade(uuid) to authenticated, service_role;
 revoke all on function public.reject_trade(uuid) from public, anon, authenticated, service_role;
 grant execute on function public.reject_trade(uuid) to authenticated, service_role;
+revoke all on function public.reprice_bank_rates(uuid) from public, anon, authenticated, service_role;
+grant execute on function public.reprice_bank_rates(uuid) to service_role;
 revoke all on function public.rls_auto_enable() from public, anon, authenticated, service_role;
 grant execute on function public.rls_auto_enable() to anon, authenticated, public, service_role;
 revoke all on function public.save_personal_debt(text,date,numeric,text,integer,boolean,integer,uuid) from public, anon, authenticated, service_role;
 grant execute on function public.save_personal_debt(text,date,numeric,text,integer,boolean,integer,uuid) to authenticated, service_role;
+revoke all on function public.set_bank_rate_policy(jsonb,uuid) from public, anon, authenticated, service_role;
+grant execute on function public.set_bank_rate_policy(jsonb,uuid) to service_role;
 revoke all on function public.set_personal_debt_paid(uuid,boolean) from public, anon, authenticated, service_role;
 grant execute on function public.set_personal_debt_paid(uuid,boolean) to authenticated, service_role;
 revoke all on function public.submit_registration(text,text) from public, anon, authenticated, service_role;
@@ -4824,6 +5252,7 @@ alter default privileges for role postgres in schema public grant delete, insert
 comment on function public.pin_full_name() is 'BEFORE INSERT OR UPDATE on auth.users: supabase_auth_admin (OAuth logins, sign-ups, auth.updateUser) can never set or change full_name/name/display_name; only postgres can.';
 comment on table private.app_secrets is 'backup: skip. Secrets never leave the database; the values also live in the Vercel environment.';
 comment on table private.backup_runs is 'backup: skip. The backup''s own run log.';
+comment on table public.bank_rate_policy is 'How the advertised bank rates follow liquidity (one row). Written only by set_bank_rate_policy and reprice_bank_rates; read by admins.';
 comment on table public.extended_hours_history is 'backup: skip. Rolling seven-day window, refilled every minute.';
 comment on table public.fund_minute_snapshots is 'backup: skip. Rewritten every minute and pruned after 45 days.';
 comment on table public.settings_changes is 'Audit trail of the money settings (commission, bank rate tables). Written only by the database: tg_fund_config_log_commission and admin_set_bank_product_terms.';
@@ -4882,4 +5311,4 @@ select cron.schedule('irf-vacuum-http-responses', '37 2 * * *', $job$vacuum net.
 -- Rows expected in private.app_secrets: names only, values are never captured.
 --   market_refresh_secret, payment_reminder_secret
 
--- Captured: 28 tables, 0 views, 3 sequences, 89 functions, 6 triggers, 33 policies, 6 cron jobs.
+-- Captured: 29 tables, 0 views, 3 sequences, 96 functions, 6 triggers, 34 policies, 6 cron jobs.
