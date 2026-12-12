@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rejectUnlessCron } from "@/lib/cronAuth";
 import { createClient } from "@supabase/supabase-js";
 import {
   getBankAccounts,
@@ -47,14 +48,9 @@ type SyncResult = {
 };
 
 export async function GET(req: Request) {
-  // Same Bearer guard as /api/record-price.
-  const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret) {
-    const auth = req.headers.get("authorization");
-    if (auth !== `Bearer ${cronSecret}`) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-  }
+  // Same Bearer guard as /api/record-price; 401 too when CRON_SECRET is unset.
+  const denied = rejectUnlessCron(req);
+  if (denied) return denied;
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;

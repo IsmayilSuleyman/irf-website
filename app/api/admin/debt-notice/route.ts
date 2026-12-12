@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAuthedContext, rpcErrorResponse } from "@/lib/api";
+import { getAdminContext, rpcErrorResponse } from "@/lib/api";
 import {
   getBankAccounts,
   getBankAccountByName,
@@ -25,10 +25,12 @@ function earliestUnpaid(
 
 // Admin-only: push the standard "pay your debt" notice (same wording as the
 // daily reminder) to one borrower ({ holderName }) or every borrower with
-// outstanding debt ({ all: true }). Authorization is enforced inside
-// admin_send_debt_notice (is_fund_admin).
+// outstanding debt ({ all: true }). The admin check comes FIRST, before the
+// body is looked at or the bank Sheet is read: the 404s below say whether a
+// name has an account with an unpaid instalment, and only the admin may
+// learn that. admin_send_debt_notice checks is_fund_admin again.
 export async function POST(req: Request) {
-  const ctx = await getAuthedContext();
+  const ctx = await getAdminContext();
   if (ctx instanceof NextResponse) return ctx;
 
   let body: { holderName?: unknown; all?: unknown };

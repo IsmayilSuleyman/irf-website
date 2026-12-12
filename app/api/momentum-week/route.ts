@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { rejectUnlessCron } from "@/lib/cronAuth";
 import { runMomentumWeekSnapshot } from "@/lib/momentumSnapshot";
 
 export const runtime = "nodejs";
@@ -9,17 +10,12 @@ export const dynamic = "force-dynamic";
  * path is the Baku-Monday branch of the daily /api/record-price cron — both
  * Vercel cron slots are taken, so this route exists for backfilling a missed
  * Monday and for ?dryRun=1 inspection without waiting for the schedule.
- * Same Bearer guard as the other cron routes; the RPC's shared secret is the
- * real write authority.
+ * Same Bearer guard as the other cron routes (401 too when CRON_SECRET is
+ * unset); the RPC's shared secret is the real write authority.
  */
 export async function GET(req: Request) {
-  const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret) {
-    const auth = req.headers.get("authorization");
-    if (auth !== `Bearer ${cronSecret}`) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-  }
+  const denied = rejectUnlessCron(req);
+  if (denied) return denied;
 
   const dryRun = new URL(req.url).searchParams.get("dryRun") === "1";
   try {
