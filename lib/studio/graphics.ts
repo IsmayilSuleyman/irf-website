@@ -242,7 +242,7 @@ function ladder(g: GEnv, r: Rect, tiers: ProductTerm[]): void {
         ? linear(ctx, 0, y, 0, bottom, pal.bar)
         : `rgba(${pal.tint},${(0.16 + 0.3 * (n > 1 ? i / (n - 1) : 1)).toFixed(3)})`;
     ctx.fill();
-    line(ctx, ratePct(p.annualRatePct, 1), x + barW / 2, y - valSize * 0.5, {
+    line(ctx, ratePct(p.annualRatePct), x + barW / 2, y - valSize * 0.5, {
       weight: 800,
       size: valSize,
       color: i === hi ? pal.accent : pal.cardBody,

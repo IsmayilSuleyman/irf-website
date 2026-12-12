@@ -127,8 +127,8 @@ function depositFacts(data: StudioData) {
   const rates = data.deposit.map((t) => t.annualRatePct);
   return {
     top,
-    topRate: top ? ratePct(top.annualRatePct, 1) : "—",
-    lowRate: rates.length > 0 ? ratePct(Math.min(...rates), 1) : "—",
+    topRate: top ? ratePct(top.annualRatePct) : "—",
+    lowRate: rates.length > 0 ? ratePct(Math.min(...rates)) : "—",
     terms: termsPhrase(months),
   };
 }

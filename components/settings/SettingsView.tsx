@@ -7,7 +7,8 @@ import type {
 } from "@/lib/bondPaymentsDue";
 import { Header } from "@/components/Header";
 import { MotionSection } from "@/components/MotionSection";
-import { BankTermsPanel } from "@/components/BankTermsPanel";
+import { RatesCard } from "@/components/settings/RatesCard";
+import type { RatePolicyState } from "@/lib/bankRatePolicy";
 import { AppearanceCard } from "@/components/settings/AppearanceCard";
 import { PushCard } from "@/components/settings/PushCard";
 import { CommissionCard } from "@/components/settings/CommissionCard";
@@ -50,6 +51,7 @@ export function SettingsView({
   commission,
   unitPrice,
   terms,
+  rates,
   due,
   upcoming,
   series,
@@ -68,6 +70,8 @@ export function SettingsView({
   commission: number | null;
   unitPrice: number;
   terms: BankProductTerms;
+  /** The liquidity rule behind the tables, and the snapshot it reads. */
+  rates: RatePolicyState;
   due: BondPaymentDue[];
   upcoming: BondPaymentDue[];
   series: RecordableSeries[];
@@ -134,7 +138,7 @@ export function SettingsView({
 
         <MotionSection delay={0.15}>
           <Group title="İsmayılBank">
-            <BankTermsPanel initial={terms} />
+            <RatesCard terms={terms} rates={rates} />
             {/* The reminder (bell + push) lands on this card. The sticky
                 header covers the top of the page from sm up. */}
             <div id="istiqraz" className="scroll-mt-6 sm:scroll-mt-24">

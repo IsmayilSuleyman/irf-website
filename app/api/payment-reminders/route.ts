@@ -252,6 +252,38 @@ export async function GET(req: Request) {
     }
   }
 
+  // Rates watchdog: the same second clock for the liquidity-driven bank
+  // rates. In automatic mode they are priced when the nightly bank snapshot
+  // lands, so a snapshot job gone quiet would leave them frozen with nobody
+  // told. The database writes the bell entry (one a day) and hands back the
+  // text to push.
+  let ratesStale: boolean | null = null;
+  if (!dryRun) {
+    const { data: rw, error: rwError } = await supabase.rpc("bank_rates_watchdog", {
+      p_secret: secret,
+    });
+    if (rwError) {
+      // PGRST202: the function is not in this database (yet) — nothing to watch.
+      if (rwError.code !== "PGRST202") {
+        errors.push(`rates-watchdog: ${rwError.message}`);
+      }
+    } else {
+      const res = (rw ?? {}) as {
+        stale?: boolean;
+        notify?: boolean;
+        title?: string;
+        body?: string;
+      };
+      ratesStale = res.stale === true;
+      if (res.notify && res.title && res.body) {
+        await pushAdminNotice(supabase, res.title, res.body, {
+          url: "/settings",
+          tag: "irf-bank-rates",
+        });
+      }
+    }
+  }
+
   return NextResponse.json({
     ok: errors.length === 0,
     today: todayISO,
@@ -268,6 +300,7 @@ export async function GET(req: Request) {
     bondDeleted,
     bondPushed,
     backupStale,
+    ratesStale,
     errors,
     ...(dryRun ? { dryRun: true, preview, bondPreview } : {}),
   });
