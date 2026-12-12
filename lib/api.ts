@@ -22,6 +22,23 @@ export async function getAuthedContext(): Promise<AuthedContext | NextResponse> 
   return { supabase, user };
 }
 
+/**
+ * getAuthedContext plus the admin gate: 403 unless is_fund_admin() (the
+ * admin_users table) says yes. For admin routes that do anything before
+ * their admin-gated RPC — read the Sheet, look a name up — so a signed-in
+ * non-admin learns nothing from how the route answers. Fails closed: an
+ * RPC error is a no. The RPCs keep their own check; this is the earlier one.
+ */
+export async function getAdminContext(): Promise<AuthedContext | NextResponse> {
+  const ctx = await getAuthedContext();
+  if (ctx instanceof NextResponse) return ctx;
+  const { data, error } = await ctx.supabase.rpc("is_fund_admin");
+  if (error || data !== true) {
+    return NextResponse.json({ error: "İcazə yoxdur." }, { status: 403 });
+  }
+  return ctx;
+}
+
 /** Maps a Postgres/PostgREST error to an HTTP response (42501 = not authorized). */
 export function rpcErrorResponse(error: { message: string; code?: string }) {
   const status = error.code === "42501" ? 403 : 400;
