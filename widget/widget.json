@@ -1,0 +1,18 @@
+{"harness": "2.0", "platform": "android", 
+  "name": "İRF Snapshot",
+  "prompt": "A Home screen widget for me: the İRF unit price with its daily change and what my stake is worth, plus gold, Bitcoin, S&P 500 and silver prices. The İRF site gives the unit price at a public endpoint, and I type my unit count into the widget once.",
+  "look": {
+    "level": 2,
+    "style": "Market digits",
+    "move": "digits",
+    "idea": "Fund unit price, today's move, stake, four markets",
+    "hero": "The İRF unit price on white digit tiles, the manat sign beside it",
+    "archetype": "number",
+    "palette": "graphite ground, white tiles, amber price line, green and coral moves",
+    "type": "default, hero bold on tiles, rows 13 to 15 with tabular digits"
+  },
+  "hosts": ["ismayilrifahfondu-six.vercel.app"],
+  "connector": null,
+  "updates": [{"kind": "poll", "origin": "inferred", "minutes": 15}],
+  "input": {"action": "units", "hint": "How many İRF units you own", "sample": "1250"}
+}
