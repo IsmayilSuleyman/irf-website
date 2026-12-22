@@ -1,8 +1,14 @@
 "use client";
 
+const FILL = {
+  fund: "bg-brand-green-deep",
+  sell: "bg-red-700",
+  bank: "bg-bank-blue",
+};
+
 /**
  * The segmented switch shared by Bazar and Fond: a soft track with the chosen
- * option filled. `tone: "sell"` fills red instead of green.
+ * option filled green; `tone: "sell"` fills red, `tone: "bank"` bank blue.
  */
 export function PillSwitch<K extends string>({
   label,
@@ -13,7 +19,7 @@ export function PillSwitch<K extends string>({
 }: {
   /** What is being switched, for screen readers. */
   label: string;
-  options: { key: K; label: string; tone?: "sell" }[];
+  options: { key: K; label: string; tone?: "sell" | "bank" }[];
   value: K;
   onChange: (key: K) => void;
   /** Fill the row, every option equally wide. */
@@ -39,7 +45,7 @@ export function PillSwitch<K extends string>({
               stretch ? "min-w-0 flex-1" : ""
             } ${
               on
-                ? `${o.tone === "sell" ? "bg-red-700" : "bg-brand-green-deep"} text-white`
+                ? `${FILL[o.tone ?? "fund"]} text-white`
                 : "text-black/60 hover:text-black/85 dark:text-white/65 dark:hover:text-white/90"
             }`}
           >

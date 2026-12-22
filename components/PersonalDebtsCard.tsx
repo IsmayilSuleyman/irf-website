@@ -163,17 +163,12 @@ export function PersonalDebtsCard({
   return (
     <section
       id="xatirlatmalar"
-      className="scroll-mt-6 rounded-hero border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10"
+      className="scroll-mt-24 glass"
     >
-      <header className="flex items-start justify-between gap-4 px-5 py-4 sm:px-6">
+      <header className="flex items-start justify-between gap-4 p-4 sm:px-6">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
-            Xatırlatmalar
-          </p>
-          <h2 className="mt-1 text-[15px] font-semibold tracking-[-0.02em] text-ink dark:text-white/90">
-            Digər borclarım
-          </h2>
-          <p className="mt-0.5 text-[11px] text-black/45 dark:text-white/50">
+          <h2 className="card-label">Digər borclarım</h2>
+          <p className="mt-0.5 text-[12px] text-black/55 dark:text-white/60">
             İsmayılBank-dan kənar borcların — vaxtı yaxınlaşanda zəngə və
             telefona bildiriş gəlir.
           </p>
@@ -200,10 +195,10 @@ export function PersonalDebtsCard({
         }`}
       >
         <div className="min-h-0 overflow-hidden">
-          <div className="border-t border-black/10 dark:border-white/10 px-5 py-4 sm:px-6">
+          <div className="border-t border-black/10 dark:border-white/10 p-4 sm:px-6">
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-black/45 dark:text-white/50">
+                <span className="mb-1 block text-[12px] font-medium text-black/55 dark:text-white/60">
                   Ad
                 </span>
                 <input
@@ -215,7 +210,7 @@ export function PersonalDebtsCard({
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-black/45 dark:text-white/50">
+                <span className="mb-1 block text-[12px] font-medium text-black/55 dark:text-white/60">
                   Məbləğ (₼, istəyə bağlı)
                 </span>
                 <input
@@ -227,7 +222,7 @@ export function PersonalDebtsCard({
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-black/45 dark:text-white/50">
+                <span className="mb-1 block text-[12px] font-medium text-black/55 dark:text-white/60">
                   Son tarix
                 </span>
                 <input
@@ -238,7 +233,7 @@ export function PersonalDebtsCard({
                 />
               </label>
               <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-black/45 dark:text-white/50">
+                <span className="mb-1 block text-[12px] font-medium text-black/55 dark:text-white/60">
                   Xatırlat
                 </span>
                 <select
@@ -254,7 +249,7 @@ export function PersonalDebtsCard({
                 </select>
               </label>
               <label className="block">
-                <span className="mb-1 block text-[11px] font-medium text-black/45 dark:text-white/50">
+                <span className="mb-1 block text-[12px] font-medium text-black/55 dark:text-white/60">
                   Taksit sayı (istəyə bağlı)
                 </span>
                 <input
@@ -264,7 +259,7 @@ export function PersonalDebtsCard({
                   placeholder="məs. 6"
                   className={`num ${inputCls}`}
                 />
-                <span className="mt-1 block text-[10px] leading-[1.4] text-black/40 dark:text-white/45">
+                <span className="mt-1 block text-[12px] leading-[1.4] text-black/55 dark:text-white/60">
                   aylıq taksit planı — məbləğ bir taksitin ödənişidir, cədvəl
                   görünüşü açılır
                 </span>
@@ -305,7 +300,7 @@ export function PersonalDebtsCard({
       ) : null}
 
       {open.length === 0 && settled.length === 0 ? (
-        <p className="border-t border-black/10 dark:border-white/10 px-5 py-4 text-sm text-black/45 dark:text-white/50 sm:px-6">
+        <p className="border-t border-black/10 dark:border-white/10 px-5 py-4 text-sm text-black/55 dark:text-white/60 sm:px-6">
           Hələ xatırlatma yoxdur — «Yeni» ilə ilk borcunu əlavə et.
         </p>
       ) : (
@@ -320,7 +315,7 @@ export function PersonalDebtsCard({
                 {/* Phones stack the row: identity line on top, pills +
                     actions on their own line beneath (the single-line grid
                     left ~20px for the title). One line again from sm up. */}
-                <div className="flex flex-col gap-2 px-5 py-3 sm:flex-row sm:items-center sm:gap-3 sm:px-6">
+                <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-3 sm:px-6 lg:flex-col lg:items-stretch lg:gap-2">
                   <div className="min-w-0 sm:flex-1">
                     <p className="flex items-center gap-1.5 truncate text-sm font-medium text-ink dark:text-white/90">
                       {d.title}
@@ -328,25 +323,25 @@ export function PersonalDebtsCard({
                         <span
                           title="hər ay təkrarlanır"
                           aria-label="hər ay təkrarlanır"
-                          className="text-[11px] text-black/40 dark:text-white/45"
+                          className="text-[12px] text-black/55 dark:text-white/60"
                         >
                           ↻
                         </span>
                       ) : null}
                       {isPlan ? (
-                        <span className="num shrink-0 rounded-md bg-bank-blue-soft px-1.5 py-px text-[10px] font-semibold text-bank-blue dark:bg-bank-blue/20 dark:text-blue-400">
+                        <span className="num shrink-0 rounded-md bg-bank-blue-soft px-1.5 py-px text-[12px] font-semibold text-bank-blue dark:bg-bank-blue/20 dark:text-blue-400">
                           taksit {d.installmentsPaid}/{d.installmentsTotal}
                         </span>
                       ) : null}
                     </p>
-                    <p className="mt-0.5 truncate text-[11px] text-black/45 dark:text-white/50">
+                    <p className="mt-0.5 text-[12px] text-black/55 dark:text-white/60">
                       {shortDate(d.dueDate)}
                       {d.note ? ` · ${d.note}` : ""}
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 sm:gap-3">
                     <span
-                      className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${pill.cls}`}
+                      className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${pill.cls}`}
                     >
                       {pill.text}
                     </span>
@@ -355,7 +350,7 @@ export function PersonalDebtsCard({
                         {formatAzn(d.amountAzn)}
                       </p>
                     ) : null}
-                    <span className="ml-auto flex items-center gap-2 sm:ml-0 sm:gap-3">
+                    <span className="ml-auto flex items-center gap-2 sm:ml-0 sm:gap-3 lg:ml-auto">
                       {isPlan ? (
                         <button
                           type="button"
@@ -363,7 +358,7 @@ export function PersonalDebtsCard({
                             setScheduleOpenId((k) => (k === d.id ? null : d.id))
                           }
                           aria-expanded={scheduleOpen}
-                          className={`shrink-0 rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                          className={`shrink-0 rounded-lg border px-2.5 py-1.5 text-[12px] font-semibold transition ${
                             scheduleOpen
                               ? "border-transparent bg-bank-blue-soft text-bank-blue dark:bg-bank-blue/20 dark:text-blue-400"
                               : "border-black/10 text-black/45 hover:text-bank-blue dark:border-white/15 dark:text-white/50 dark:hover:text-blue-400"
@@ -383,7 +378,7 @@ export function PersonalDebtsCard({
                               ? "Ödədim — növbəti aya keçir"
                               : "Ödədim — bağlanır"
                         }
-                        className="shrink-0 rounded-lg bg-brand-green-mist px-2.5 py-1 text-[11px] font-semibold text-brand-green-deep transition hover:bg-brand-green/25 disabled:opacity-50 dark:bg-brand-green/15 dark:text-emerald-400"
+                        className="shrink-0 rounded-lg bg-brand-green-mist px-2.5 py-1.5 text-[12px] font-semibold text-brand-green-deep transition hover:bg-brand-green/25 disabled:opacity-50 dark:bg-brand-green/15 dark:text-emerald-400"
                       >
                         Ödədim
                       </button>
@@ -436,22 +431,22 @@ export function PersonalDebtsCard({
           {settled.map((d) => (
             <div
               key={d.id}
-              className="flex flex-col gap-2 px-5 py-3 opacity-70 sm:flex-row sm:items-center sm:gap-3 sm:px-6"
+              className="flex flex-col gap-2 px-4 py-3 opacity-75 sm:flex-row sm:items-center sm:gap-3 sm:px-6 lg:flex-col lg:items-stretch lg:gap-2"
             >
               <div className="min-w-0 sm:flex-1">
                 <p className="truncate text-sm font-medium text-black/55 dark:text-white/60">
                   {d.title}
                 </p>
-                <p className="mt-0.5 truncate text-[11px] text-black/40 dark:text-white/45">
+                <p className="mt-0.5 text-[12px] text-black/55 dark:text-white/60">
                   {shortDate(d.dueDate)}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-                <span className="inline-flex shrink-0 rounded-full bg-brand-green-mist px-2.5 py-0.5 text-[11px] font-semibold text-status-paid dark:bg-brand-green/15 dark:text-emerald-400">
+                <span className="inline-flex shrink-0 rounded-full bg-brand-green-mist px-2.5 py-0.5 text-[12px] font-semibold text-status-paid dark:bg-brand-green/15 dark:text-emerald-400">
                   Ödənilib
                 </span>
                 {d.amountAzn != null ? (
-                  <p className="num shrink-0 text-sm font-semibold tabular-nums text-black/45 dark:text-white/50">
+                  <p className="num shrink-0 text-sm font-semibold tabular-nums text-black/55 dark:text-white/60">
                     {formatAzn(d.amountAzn)}
                   </p>
                 ) : null}

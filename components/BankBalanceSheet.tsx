@@ -25,15 +25,13 @@ function Column({
   // visible in rose — hiding it would make the columns lie.
   const visible = rows.filter((r) => Math.abs(r.amountAzn) > 0.005);
   return (
-    <div className="rounded-hero border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10">
-      <header className="px-5 py-4 sm:px-6">
-        <h3 className="text-[15px] font-semibold tracking-[-0.02em] text-ink dark:text-white/90">
-          {title}
-        </h3>
-      </header>
+    <div>
+      <h3 className="pb-1 text-[13px] font-semibold text-black/85 dark:text-white/90">
+        {title}
+      </h3>
       <div className="divide-y divide-black/5 dark:divide-white/5 border-t border-black/10 dark:border-white/10">
         {visible.map((r) => (
-          <div key={r.label} className="px-5 py-3 sm:px-6">
+          <div key={r.label} className="py-3">
             <div className="flex items-baseline justify-between gap-4">
               <p className="text-sm font-medium text-ink dark:text-white/90">{r.label}</p>
               <p
@@ -46,7 +44,7 @@ function Column({
                 {formatAzn(r.amountAzn)}
               </p>
             </div>
-            <p className="mt-0.5 text-[11px] text-black/45 dark:text-white/50">{r.hint}</p>
+            <p className="mt-0.5 text-[12px] text-black/55 dark:text-white/60">{r.hint}</p>
             <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-black/[0.06] dark:bg-white/10" aria-hidden>
               <div
                 className={`h-full rounded-full ${r.bar}`}
@@ -57,7 +55,7 @@ function Column({
             </div>
           </div>
         ))}
-        <div className="flex items-baseline justify-between gap-4 px-5 py-3.5 sm:px-6">
+        <div className="flex items-baseline justify-between gap-4 py-3">
           <p className="text-sm font-semibold text-ink dark:text-white/90">Cəmi</p>
           <p className="num shrink-0 text-sm font-bold tabular-nums text-ink dark:text-white/90">
             {formatAzn(totalAzn)}
@@ -145,21 +143,18 @@ export function BankBalanceSheet({
   ];
 
   return (
-    <section id="balans" className="scroll-mt-6">
-      <div className="mb-3 flex items-baseline justify-between gap-4">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
-            Balans
-          </p>
-          <h2 className="mt-1 text-[15px] font-semibold tracking-[-0.02em] text-ink dark:text-white/90">
-            Pul haradan gəlir, harada dayanır
-          </h2>
-        </div>
+    <section
+      id="balans"
+      className="glass flex scroll-mt-24 flex-col gap-5 p-4 sm:p-6"
+    >
+      <div>
+        <h2 className="card-label">Balans</h2>
+        <p className="mt-1.5 text-[12px] text-black/55 dark:text-white/60">
+          Pul haradan gəlir, harada dayanır
+        </p>
       </div>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
-        <Column title="Mənbələr" rows={sources} totalAzn={totalAzn} />
-        <Column title="Yerləşdirmə" rows={uses} totalAzn={totalAzn} />
-      </div>
+      <Column title="Mənbələr" rows={sources} totalAzn={totalAzn} />
+      <Column title="Yerləşdirmə" rows={uses} totalAzn={totalAzn} />
     </section>
   );
 }

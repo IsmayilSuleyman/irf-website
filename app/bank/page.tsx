@@ -36,6 +36,7 @@ import { FUND_PRINCIPAL_NAME } from "@/lib/holdings";
 import { FounderHero } from "@/components/FounderHero";
 import { FounderModeCard } from "@/components/FounderModeCard";
 import { BankAssetsVault, type VaultInvite } from "@/components/BankAssetsVault";
+import { FoldCard } from "@/components/FoldCard";
 import { MotionSection } from "@/components/MotionSection";
 import { BankHeader } from "@/components/BankHeader";
 import { BankViewToggle } from "@/components/BankViewToggle";
@@ -94,6 +95,9 @@ async function readExternalCapPct(
 // matching sections further down; the credit card only shows when the account
 // actually has that product, while the balance card is always present because
 // the balance hero always renders.
+// A card column of the personal view; below lg its cards join one list.
+const COLUMN = "contents lg:flex lg:min-w-0 lg:flex-col lg:gap-6";
+
 function QuickActions({
   hasDeposit,
   hasBonds,
@@ -146,8 +150,8 @@ function QuickActions({
       ? [
           {
             href: "#qizilim",
-            label: "Qızılım",
-            desc: "Külçə və geri alış təklifimiz",
+            label: "Təkliflər",
+            desc: "Qızılın üçün geri alış təklifimiz",
             icon: (
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M9 5h6l2.4 4.5H6.6L9 5Z" />
@@ -226,12 +230,12 @@ function QuickActions({
   // Compact rows (tinted icon square + label/desc beside it) instead of the
   // old tall icon-on-top tiles — half the height, two per row on phones.
   return (
-    <div className="mt-6 flex flex-wrap gap-2.5">
+    <div className="mt-5 flex flex-wrap gap-2.5">
       {actions.map((a) => (
         <Link
           key={a.href}
           href={a.href}
-          className="group flex min-w-[9rem] flex-1 basis-[calc(50%-0.625rem)] items-center gap-3 rounded-card border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 px-3.5 py-3 transition hover:-translate-y-0.5 hover:border-bank-blue/30 hover:shadow-sm sm:basis-0"
+          className="group flex min-w-[9rem] flex-1 basis-[calc(50%-0.625rem)] items-center gap-3 glass px-3 py-2.5 transition hover:-translate-y-0.5 hover:border-bank-blue/40 sm:basis-[calc(25%-0.625rem)] sm:px-3.5"
         >
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-bank-blue-soft dark:bg-bank-blue/15 text-bank-blue dark:text-blue-400">
             {a.icon}
@@ -240,7 +244,7 @@ function QuickActions({
             <span className="block truncate text-[13px] font-semibold tracking-[-0.01em] text-ink dark:text-white/90">
               {a.label}
             </span>
-            <span className="hidden truncate text-[11px] text-black/45 dark:text-white/50 lg:block">
+            <span className="hidden truncate text-[12px] text-black/55 dark:text-white/60 lg:block">
               {a.desc}
             </span>
           </span>
@@ -314,16 +318,13 @@ export default async function BankPage({
           initials={initials}
           settings={isAdmin}
         />
-        <section className="mx-auto max-w-5xl px-6 py-10 sm:py-14">
-          <div className="hidden justify-end sm:-mb-6 sm:flex">
-            <BankViewToggle active={bankView} />
-          </div>
+        <section className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
           <MotionSection>
             <div className="flex items-center justify-between gap-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-bank-blue dark:text-blue-400">
-                ÜMUMBANK BAXIŞI
+              <p className="card-label">
+                Ümumbank baxışı
               </p>
-              <BankViewToggle active={bankView} compact className="sm:hidden" />
+              <BankViewToggle active={bankView} />
             </div>
           </MotionSection>
           <MotionSection delay={0.04}>
@@ -704,10 +705,10 @@ export default async function BankPage({
         ) : null}
         <section className="mx-auto max-w-[680px] px-5 py-20 text-center sm:py-28">
           <MotionSection>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-green dark:text-emerald-400">
+            <p className="card-label">
               Hesab tapılmadı
             </p>
-            <h1 className="mt-4 text-[clamp(1.9rem,3vw,2.5rem)] font-semibold leading-[1.05] tracking-[-0.03em] text-ink dark:text-white/90">
+            <h1 className="mt-4 text-[clamp(1.9rem,3vw,2.5rem)] font-bold leading-[1.1] tracking-[-0.025em] text-ink dark:text-white/90">
               Bu giriş hələ bank cədvəlinə bağlanmayıb
             </h1>
             <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-black/55 dark:text-white/60">
@@ -766,20 +767,17 @@ export default async function BankPage({
         settings={isAdmin}
       />
 
-      <section className="mx-auto max-w-5xl px-6 py-10 sm:py-14">
+      <section className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
         <MotionSection>
           {/* The toggle lives inside the greeting row (not a negative-margin
               overlay) so it can never collide with the quick-actions cards. */}
           <div className="flex items-center justify-between gap-3">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-bank-blue dark:text-blue-400">
-              {isFounderHere ? "TƏSİSÇİ · " : "XOŞ GƏLDİN, "}
+            <p className="card-label">
+              {isFounderHere ? "Təsisçi · " : "Xoş gəldin, "}
               {account.name}
             </p>
             {isFamily ? (
-              <>
-                <BankViewToggle active={bankView} compact className="sm:hidden" />
-                <BankViewToggle active={bankView} className="hidden sm:inline-flex" />
-              </>
+              <BankViewToggle active={bankView} />
             ) : null}
           </div>
         </MotionSection>
@@ -826,7 +824,7 @@ export default async function BankPage({
             for every account, including one holding nothing: a plain 0,00 ₼ is
             an answer to "what do I have here", where an absent hero is not. */}
         <MotionSection delay={0.04}>
-          <div id="depozitlerim" className="mt-8 scroll-mt-6">
+          <div id="depozitlerim" className="mt-6 scroll-mt-24">
             {founderData?.founder ? (
               <FounderHero founder={founderData.founder} />
             ) : (
@@ -849,27 +847,11 @@ export default async function BankPage({
           </div>
         </MotionSection>
 
-        {/* ── The vault: other assets, stored at the bank but OUTSIDE the
-            balance above — the card itself says so. ── */}
-        {/* Always renders: unowned assets show as podium invitations, so
-            even an empty vault advertises what can be bought. */}
-        <MotionSection delay={0.05}>
-          <div id="aktivlerim" className="mt-8 scroll-mt-6">
-            <BankAssetsVault
-              positions={assetPositions}
-              unowned={unownedAssets}
-              irfValueAzn={irfValueAzn}
-              irfDayChangePct={irfDayChangePct}
-              sessionLive={liveDelta.mode != null}
-            />
-          </div>
-        </MotionSection>
-
         {/* ── Empty state — sits under the 0,00 ₼ hero and explains it ── */}
         {hasNoProducts ? (
           <MotionSection delay={0.06}>
-            <div className="mt-10 flex flex-col items-start">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+            <div className="glass mt-6 flex flex-col items-start p-4 sm:p-6">
+              <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
                 Hələlik heç nə yoxdur
               </p>
               <p className="mt-3 max-w-sm text-sm leading-6 text-black/55 dark:text-white/60">
@@ -877,7 +859,7 @@ export default async function BankPage({
               </p>
               <Link
                 href="/ismayilbank"
-                className="mt-6 inline-flex items-center justify-center rounded-xl bg-bank-blue px-5 py-3 text-sm font-medium text-white transition hover:bg-bank-blue-deep"
+                className="mt-4 inline-flex items-center justify-center rounded-xl bg-bank-blue px-5 py-3 text-sm font-medium text-white transition hover:bg-bank-blue-deep"
               >
                 Depozit və kredit şərtlərinə bax
               </Link>
@@ -885,79 +867,100 @@ export default async function BankPage({
           </MotionSection>
         ) : null}
 
-        {/* ── Credits Section — one card telling the whole story: remaining
-            debt hero, highlighted next payment with countdown, per-payment
-            progress segments and the schedule as a status-dot timeline. ── */}
-        {account.outstandingLoanAzn > 0 ||
-        account.paymentSchedule.length > 0 ? (
-          <MotionSection delay={0.08}>
-            <div id="kreditlerim" className="mt-10 scroll-mt-6">
-              <CreditPanel
-                outstandingAzn={account.outstandingLoanAzn}
-                monthlyPaymentAzn={account.monthlyPaymentAzn}
-                schedule={account.paymentSchedule}
-                daily={account.dailyLoan ?? null}
+        {/* ── The cards, two columns from lg up. Below that the columns
+            dissolve (display: contents) and `order` keeps the reading order:
+            vault, loan, our offers, other debts. ── */}
+        <div className="mt-6 flex flex-col gap-6 lg:grid lg:grid-cols-2 lg:items-start">
+          <div className={COLUMN}>
+            {/* The vault: other assets, stored at the bank but OUTSIDE the
+                balance above — the card itself says so. Always renders:
+                unowned assets show as podium invitations. */}
+            <MotionSection
+              delay={0.05}
+              id="aktivlerim"
+              className="order-1 scroll-mt-24"
+            >
+              <BankAssetsVault
+                positions={assetPositions}
+                unowned={unownedAssets}
+                irfValueAzn={irfValueAzn}
+                irfDayChangePct={irfDayChangePct}
+                sessionLive={liveDelta.mode != null}
               />
-            </div>
-          </MotionSection>
-        ) : null}
-
-        {/* ── Qızılım: physical AzerGold pieces the holder keeps, with
-            İsmayılBank's buyback offer beside AzerGold's own. Sits right
-            under the credits card. Only for holders listed on the Qızıl
-            tab. ── */}
-        {gold ? (
-          <MotionSection delay={0.1}>
-            <div id="qizilim" className="mt-10 scroll-mt-6">
-              <PhysicalGoldCard
-                lines={gold.lines}
-                pricesDateIso={gold.pricesDateIso}
-                pricesAvailable={gold.pricesAvailable}
-                live={gold.live}
-              />
-            </div>
-          </MotionSection>
-        ) : null}
-
-        {/* ── Personal debt reminders — the holder's own list, outside
-            İsmayılBank. Renders whenever the table is reachable (empty
-            state invites the first entry). ── */}
-        {personalDebts != null ? (
-          <MotionSection delay={0.12}>
-            <div className="mt-10">
-              <PersonalDebtsCard debts={personalDebts} todayIso={bakuTodayIso} />
-            </div>
-          </MotionSection>
-        ) : null}
+            </MotionSection>
+            {/* Bizdən təkliflər: physical AzerGold pieces the holder keeps,
+                with İsmayılBank's buyback offer beside the photo. Only for
+                holders listed on the Qızıl tab. */}
+            {gold ? (
+              <MotionSection
+                delay={0.1}
+                id="qizilim"
+                className="order-3 scroll-mt-24"
+              >
+                <PhysicalGoldCard
+                  lines={gold.lines}
+                  pricesDateIso={gold.pricesDateIso}
+                  pricesAvailable={gold.pricesAvailable}
+                  live={gold.live}
+                />
+              </MotionSection>
+            ) : null}
+          </div>
+          <div className={COLUMN}>
+            {/* One card telling the loan's whole story: remaining debt, next
+                payment with countdown, progress and the schedule. */}
+            {account.outstandingLoanAzn > 0 ||
+            account.paymentSchedule.length > 0 ? (
+              <MotionSection
+                delay={0.08}
+                id="kreditlerim"
+                className="order-2 scroll-mt-24"
+              >
+                <CreditPanel
+                  outstandingAzn={account.outstandingLoanAzn}
+                  monthlyPaymentAzn={account.monthlyPaymentAzn}
+                  schedule={account.paymentSchedule}
+                  daily={account.dailyLoan ?? null}
+                />
+              </MotionSection>
+            ) : null}
+            {/* The holder's own reminders list, outside İsmayılBank. Renders
+                whenever the table is reachable. */}
+            {personalDebts != null ? (
+              <MotionSection delay={0.12} className="order-4">
+                <PersonalDebtsCard
+                  debts={personalDebts}
+                  todayIso={bakuTodayIso}
+                />
+              </MotionSection>
+            ) : null}
+          </div>
+        </div>
 
         {googleEmail != null || googleStatus === "linked" ? (
           <MotionSection delay={0.14}>
-            <div className="mt-10">{googleCard}</div>
+            <div className="mt-6">{googleCard}</div>
           </MotionSection>
         ) : null}
 
         {isAdmin ? (
           <MotionSection delay={0.16}>
-            <div className="mt-12">
-              <div className="flex items-center gap-3">
-                <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-ink dark:text-white/90">
-                  İdarəetmə
-                </h2>
-                <span className="h-px flex-1 bg-black/10 dark:bg-white/10" />
-                {/* The studio is gated on the owner e-mail, not on the
-                    admin RPC — show its door by the same test. On phones
-                    this is the way in: the header's portal button is
-                    desktop-only. */}
-                {isOwnerEmail(user.email) ? (
-                  <Link
-                    href="/studio"
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-black/10 bg-white/80 px-3.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/55 transition hover:border-bank-blue/30 hover:text-bank-blue dark:border-white/15 dark:bg-white/10 dark:text-white/60 dark:hover:text-blue-400"
-                  >
-                    Reklam studiyası
-                    <span aria-hidden>→</span>
-                  </Link>
-                ) : null}
-              </div>
+            <div className="mt-6">
+              <FoldCard
+                title="İdarəetmə"
+                aside={
+                  registrations.length > 0
+                    ? `${registrations.length} sorğu · yalnız admin`
+                    : "yalnız admin"
+                }
+                defaultOpen={registrations.length > 0}
+              >
+              {registrations.length > 0 && appUsers ? (
+                <RegistrationsPanel
+                  registrations={registrations}
+                  profiles={appUsers}
+                />
+              ) : null}
               <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
                 <FounderModeCard initialOn={founderMode} />
                 <DebtNoticePanel debtors={debtors} />
@@ -978,14 +981,6 @@ export default async function BankPage({
                   minRatePct={adminMinRatePct}
                 />
               </div>
-              {registrations.length > 0 && appUsers ? (
-                <div className="mt-4">
-                  <RegistrationsPanel
-                    registrations={registrations}
-                    profiles={appUsers}
-                  />
-                </div>
-              ) : null}
               {appUsers ? (
                 <div className="mt-4">
                   <AccessPanel
@@ -998,7 +993,7 @@ export default async function BankPage({
               {/* The rates panel (Faiz dərəcələri) moved to Tənzimləmələr.
                   The header gear opens it from sm up; on phones this line
                   is the way in — the bank header has no room for a gear. */}
-              <p className="mt-4 px-1 text-[11px] text-black/45 dark:text-white/50">
+              <p className="mt-4 px-1 text-[12px] text-black/55 dark:text-white/60">
                 Faiz dərəcələri, komissiya və istiqraz ödənişləri:{" "}
                 <Link
                   href="/settings"
@@ -1007,6 +1002,19 @@ export default async function BankPage({
                   Tənzimləmələr <span aria-hidden>→</span>
                 </Link>
               </p>
+              {/* The studio is gated on the owner e-mail, not on the admin
+                  RPC — show its door by the same test. On phones this is
+                  the way in: the header's portal button is desktop-only. */}
+              {isOwnerEmail(user.email) ? (
+                <Link
+                  href="/studio"
+                  className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-full border border-black/10 px-4 text-[13px] font-semibold text-black/65 transition hover:border-bank-blue/40 hover:text-bank-blue dark:border-white/15 dark:text-white/70 dark:hover:text-blue-400"
+                >
+                  Reklam studiyası
+                  <span aria-hidden>→</span>
+                </Link>
+              ) : null}
+              </FoldCard>
             </div>
           </MotionSection>
         ) : null}

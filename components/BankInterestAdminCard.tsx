@@ -46,9 +46,9 @@ export function BankInterestAdminCard({
   };
 
   return (
-    <div className="rounded-2xl border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 p-5">
+    <div className="rounded-[14px] border border-black/10 bg-white/50 dark:border-white/10 dark:bg-white/[0.04] p-4">
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+        <p className="text-[13px] font-semibold text-black/85 dark:text-white/90">
           Günlük faiz (illik effektiv 10%)
         </p>
         <span className="num text-sm font-semibold tabular-nums text-ink dark:text-white/90">
@@ -65,7 +65,7 @@ export function BankInterestAdminCard({
               <p className="truncate text-sm font-medium text-ink dark:text-white/90">
                 {t.name}
               </p>
-              <p className="mt-0.5 text-[11px] text-black/45 dark:text-white/50">
+              <p className="mt-0.5 text-[12px] text-black/55 dark:text-white/60">
                 <span className="num">{t.dayCount}</span> gün · cəmi{" "}
                 <span className="num">{formatGrouped(t.totalAzn, 2)}</span> ₼
                 {t.lastAccrual ? ` · son: ${t.lastAccrual}` : ""}
@@ -76,7 +76,7 @@ export function BankInterestAdminCard({
                 className={`num text-sm font-semibold tabular-nums ${
                   t.unsettledAzn > 0
                     ? "text-status-paid dark:text-emerald-400"
-                    : "text-black/40 dark:text-white/45"
+                    : "text-black/55 dark:text-white/60"
                 }`}
               >
                 {formatGrouped(t.unsettledAzn, 2)} ₼
@@ -86,7 +86,7 @@ export function BankInterestAdminCard({
                   type="button"
                   disabled={pending}
                   onClick={() => onSettle(t.name, t.unsettledAzn)}
-                  className="rounded-lg border border-black/10 dark:border-white/15 bg-white/80 dark:bg-white/10 px-2.5 py-1.5 text-[11px] font-semibold text-black/55 dark:text-white/60 transition hover:border-bank-blue/30 hover:text-bank-blue dark:hover:text-blue-400 disabled:cursor-wait disabled:opacity-60"
+                  className="rounded-lg border border-black/10 dark:border-white/15 bg-white/80 dark:bg-white/10 px-2.5 py-1.5 text-[12px] font-semibold text-black/55 dark:text-white/60 transition hover:border-bank-blue/30 hover:text-bank-blue dark:hover:text-blue-400 disabled:cursor-wait disabled:opacity-60"
                 >
                   {pending && busyName === t.name ? "…" : "Hesablaşdır"}
                 </button>
@@ -96,11 +96,11 @@ export function BankInterestAdminCard({
         ))}
       </div>
       {error ? (
-        <p className="mt-2 text-[11px] font-medium text-status-late dark:text-rose-400">
+        <p className="mt-2 text-[12px] font-medium text-status-late dark:text-rose-400">
           {error}
         </p>
       ) : null}
-      <p className="mt-3 text-[11px] leading-5 text-black/45 dark:text-white/50">
+      <p className="mt-3 text-[12px] leading-5 text-black/55 dark:text-white/60">
         Faiz hər Bakı günü avtomatik hesablanır və növbəti gün holderin görünən
         depozitinə daxil olur. Məbləği Sheet depozitinə köçürəndən sonra
         "Hesablaşdır" bas — ikiqat sayılma olmasın deyə.

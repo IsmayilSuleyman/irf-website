@@ -2,7 +2,8 @@
 
 import { useState, type ReactNode } from "react";
 import Link from "next/link";
-import { AnimatePresence, m } from "framer-motion";
+import { FoldRow } from "@/components/FoldCard";
+import { m } from "framer-motion";
 import { Masked } from "@/components/Masked";
 import { formatAzn, formatGroupedTrim } from "@/lib/portfolio";
 import type { AssetPosition } from "@/lib/personalAssets";
@@ -197,25 +198,23 @@ export function BankAssetsVault({
   const etfTotalAzn = positions.reduce((s, p) => s + (p.valueAzn ?? 0), 0);
 
   return (
-    <div className="rounded-hero border border-black/10 bg-white/90 p-6 dark:border-white/10 dark:bg-white/10 sm:p-7">
+    <div className="glass h-full p-4 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-bank-blue dark:text-blue-400">
-          Aktivlərim
-        </p>
-        <p className="text-[11px] text-black/45 dark:text-white/50">
+        <h2 className="card-label">Aktivlərim</h2>
+        <p className="text-[12px] text-black/55 dark:text-white/60">
           İsmayılBank seyfində saxlanılır
         </p>
       </div>
 
       {/* The podium: neighbors wait at the sides, the star spins slowly on
           stage. Arrows and side discs both rotate the turntable. */}
-      <div className="mt-5 flex items-center justify-center gap-3 sm:gap-5">
+      <div className="mt-5 flex items-center justify-center gap-2 min-[375px]:gap-1 min-[400px]:gap-2 sm:gap-5 lg:gap-3">
         {n > 1 ? (
           <button
             type="button"
             aria-label="Əvvəlki aktiv"
             onClick={() => go(-1)}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/10 text-black/50 transition hover:border-bank-blue/40 hover:text-bank-blue dark:border-white/15 dark:text-white/55 dark:hover:text-blue-300"
+            className="flex h-8 w-8 shrink-0 items-center max-[374px]:hidden justify-center rounded-full border border-black/10 text-black/50 transition hover:border-bank-blue/40 hover:text-bank-blue dark:border-white/15 dark:text-white/55 dark:hover:text-blue-300"
           >
             <Arrow dir="left" />
           </button>
@@ -226,19 +225,16 @@ export function BankAssetsVault({
             type="button"
             aria-label={prev.label}
             onClick={() => go(-1)}
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-black/[0.05] opacity-70 transition hover:opacity-100 dark:bg-white/[0.07]"
+            className="flex h-10 w-10 shrink-0 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-black/[0.05] opacity-70 transition hover:opacity-100 dark:bg-white/[0.07]"
           >
-            <AnimatePresence mode="wait" initial={false}>
               <m.span
                 key={prev.key}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
                 transition={{ duration: 0.15 }}
               >
                 {assetGlyph(prev.iconKey, "side")}
               </m.span>
-            </AnimatePresence>
           </button>
         ) : null}
 
@@ -246,20 +242,18 @@ export function BankAssetsVault({
           {/* Invitations get a dashed ring and a dimmed mark — clearly an
               empty pedestal waiting for its exhibit. */}
           <div
-            className={`flex h-40 w-40 items-center justify-center overflow-hidden rounded-full shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_18px_40px_rgba(0,0,0,0.12)] transition-colors duration-300 sm:h-44 sm:w-44 ${
+            className={`flex h-32 w-32 items-center justify-center overflow-hidden rounded-full shadow-[inset_0_1px_0_rgba(255,255,255,0.25),0_18px_40px_rgba(0,0,0,0.12)] transition-colors duration-300 sm:h-44 sm:w-44 ${
               active.owned
                 ? "bg-black/[0.06] dark:bg-white/[0.08]"
                 : "border-2 border-dashed border-black/15 bg-black/[0.03] dark:border-white/20 dark:bg-white/[0.04]"
             }`}
           >
-            <AnimatePresence mode="wait" initial={false} custom={dir}>
               <m.div
                 key={active.key}
                 custom={dir}
                 variants={stageVariants}
                 initial="enter"
                 animate="center"
-                exit="exit"
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               >
                 <div
@@ -270,7 +264,6 @@ export function BankAssetsVault({
                   {assetGlyph(active.iconKey, "stage")}
                 </div>
               </m.div>
-            </AnimatePresence>
           </div>
           {/* The podium base: a squashed shadow grounding the disc. */}
           <div
@@ -284,19 +277,16 @@ export function BankAssetsVault({
             type="button"
             aria-label={next.label}
             onClick={() => go(1)}
-            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-black/[0.05] opacity-70 transition hover:opacity-100 dark:bg-white/[0.07]"
+            className="flex h-10 w-10 shrink-0 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-black/[0.05] opacity-70 transition hover:opacity-100 dark:bg-white/[0.07]"
           >
-            <AnimatePresence mode="wait" initial={false}>
               <m.span
                 key={next.key}
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
                 transition={{ duration: 0.15 }}
               >
                 {assetGlyph(next.iconKey, "side")}
               </m.span>
-            </AnimatePresence>
           </button>
         ) : null}
 
@@ -305,7 +295,7 @@ export function BankAssetsVault({
             type="button"
             aria-label="Növbəti aktiv"
             onClick={() => go(1)}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-black/10 text-black/50 transition hover:border-bank-blue/40 hover:text-bank-blue dark:border-white/15 dark:text-white/55 dark:hover:text-blue-300"
+            className="flex h-8 w-8 shrink-0 items-center max-[374px]:hidden justify-center rounded-full border border-black/10 text-black/50 transition hover:border-bank-blue/40 hover:text-bank-blue dark:border-white/15 dark:text-white/55 dark:hover:text-blue-300"
           >
             <Arrow dir="right" />
           </button>
@@ -315,17 +305,15 @@ export function BankAssetsVault({
       {/* The star's plaque — fades through with the exhibit; the dots stay
           put outside the animated region. */}
       <div className="mt-4 text-center">
-        <AnimatePresence mode="wait" initial={false}>
         <m.div
           key={active.key}
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -8 }}
           transition={{ duration: 0.18, ease: "easeOut" }}
         >
         {!active.owned ? (
           <p className="mb-1.5">
-            <span className="rounded-full border border-brand-green/30 bg-brand-green/10 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-brand-green dark:text-emerald-400">
+            <span className="rounded-full border border-brand-green/30 bg-brand-green/10 px-2.5 py-0.5 text-[12px] font-semibold text-brand-green-deep dark:text-emerald-400">
               Almaq mümkündür
             </span>
           </p>
@@ -349,7 +337,7 @@ export function BankAssetsVault({
             <span
               className={`num font-semibold ${
                 active.dayChangePct >= 0
-                  ? "text-brand-green dark:text-emerald-400"
+                  ? "text-brand-green-deep dark:text-emerald-400"
                   : "text-brand-red dark:text-red-400"
               }`}
             >
@@ -361,7 +349,7 @@ export function BankAssetsVault({
             <span
               className={`num ${
                 active.totalPnlAzn >= 0
-                  ? "text-brand-green dark:text-emerald-400"
+                  ? "text-brand-green-deep dark:text-emerald-400"
                   : "text-brand-red dark:text-red-400"
               }`}
             >
@@ -374,7 +362,7 @@ export function BankAssetsVault({
 
         {active.isIrf ? (
           <div className="mt-3 flex flex-col items-center gap-2.5">
-            <p className="max-w-sm text-[11px] leading-5 text-black/45 dark:text-white/50">
+            <p className="max-w-sm text-[12px] leading-5 text-black/55 dark:text-white/60">
               İRF payları İsmayılBank depoziti deyil — fondun öz payıdır və
               bank balansından kənarda saxlanılır.
             </p>
@@ -386,13 +374,12 @@ export function BankAssetsVault({
             </Link>
           </div>
         ) : !active.owned ? (
-          <p className="mx-auto mt-3 max-w-sm text-[11px] leading-5 text-black/45 dark:text-white/50">
+          <p className="mx-auto mt-3 max-w-sm text-[12px] leading-5 text-black/55 dark:text-white/60">
             Bu aktivi 1 ₼-dən başlayaraq, komissiyasız ala bilərsən — almaq
             üçün İsmayıl ilə əlaqə saxla, seyfə buradan düşəcək.
           </p>
         ) : null}
         </m.div>
-        </AnimatePresence>
 
         {n > 1 ? (
           <div className="mt-3 flex items-center justify-center gap-1.5">
@@ -413,21 +400,28 @@ export function BankAssetsVault({
         ) : null}
       </div>
 
-      {positions.length > 0 ? (
-        <p className="mt-5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-black/[0.06] pt-3 text-[12px] dark:border-white/10">
-          <span className="text-black/50 dark:text-white/55">
-            Seyfdəki digər aktivlər (cəmi)
-          </span>
-          <span className="num font-semibold text-ink dark:text-white/90">
-            <Masked mask="•••• ₼">{formatAzn(etfTotalAzn)}</Masked>
-          </span>
-        </p>
-      ) : null}
-      <p className="mt-2 text-[11px] leading-5 text-black/45 dark:text-white/50">
-        Buradakı heç nə depozit balansına daxil deyil və faiz qazanmır —
-        bankın seyfində sizin adınıza ayrıca saxlanılır. Digər aktivləri
-        almaq və ya satmaq üçün İsmayıl ilə əlaqə saxlayın.
-      </p>
+      <div className="mt-5">
+        <FoldRow
+          title={
+            positions.length > 0
+              ? "Seyfdəki digər aktivlər (cəmi)"
+              : "Seyf haqqında"
+          }
+          aside={
+            positions.length > 0 ? (
+              <span className="num text-[13px] font-semibold text-ink dark:text-white/90">
+                <Masked mask="•••• ₼">{formatAzn(etfTotalAzn)}</Masked>
+              </span>
+            ) : null
+          }
+        >
+          <p className="text-[12px] leading-5 text-black/55 dark:text-white/60">
+            Buradakı heç nə depozit balansına daxil deyil və faiz qazanmır —
+            bankın seyfində sizin adınıza ayrıca saxlanılır. Digər aktivləri
+            almaq və ya satmaq üçün İsmayıl ilə əlaqə saxlayın.
+          </p>
+        </FoldRow>
+      </div>
     </div>
   );
 }

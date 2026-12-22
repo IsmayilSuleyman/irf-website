@@ -3,6 +3,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { FoldCard } from "@/components/FoldCard";
 import { formatGrouped, formatUnits } from "@/lib/portfolio";
 import type { BondSeries, BondTradeRow } from "@/lib/bonds";
 
@@ -14,15 +15,15 @@ const KIND_LABEL: Record<BondTradeRow["counterparty_kind"], string> = {
 };
 
 const card =
-  "rounded-2xl border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 p-6";
+  "rounded-[14px] border border-black/10 bg-white/50 p-4 dark:border-white/10 dark:bg-white/[0.04]";
 const eyebrow =
-  "text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50";
+  "text-[13px] font-semibold text-black/85 dark:text-white/90";
 const inputCls =
   "num rounded-lg border border-black/10 dark:border-white/15 bg-white/80 dark:bg-white/10 px-2.5 py-1.5 text-sm text-ink dark:text-white/90 outline-none focus:border-bank-blue";
 const primaryBtn =
-  "rounded-full bg-bank-blue px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-white transition hover:-translate-y-0.5 disabled:opacity-50 disabled:hover:translate-y-0";
+  "rounded-full bg-bank-blue min-h-[36px] px-4 text-[13px] font-semibold text-white transition hover:-translate-y-0.5 disabled:opacity-50 disabled:hover:translate-y-0";
 const ghostBtn =
-  "rounded-full border border-black/10 dark:border-white/15 px-3 py-1.5 text-[11px] font-medium text-black/55 dark:text-white/60 transition hover:border-brand-red hover:text-brand-red dark:hover:text-red-400 disabled:opacity-50";
+  "rounded-full border border-black/10 dark:border-white/15 min-h-[36px] px-3.5 text-[12px] font-medium text-black/60 dark:text-white/60 transition hover:border-brand-red hover:text-brand-red dark:hover:text-red-400 disabled:opacity-50";
 
 /**
  * İsmayıl's bond administration on /bonds: settle trades, issue series.
@@ -33,9 +34,11 @@ const ghostBtn =
 export function BondAdminPanel({
   series,
   pending,
+  defaultOpen = false,
 }: {
   series: BondSeries[];
   pending: BondTradeRow[];
+  defaultOpen?: boolean;
 }) {
   const seriesNames = useMemo(
     () => Object.fromEntries(series.map((s) => [s.id, s.name])),
@@ -43,10 +46,19 @@ export function BondAdminPanel({
   );
 
   return (
-    <div className="flex flex-col gap-4">
+    <FoldCard
+      title="İdarəetmə"
+      aside={
+        pending.length > 0
+          ? `${pending.length} təsdiq gözləyir`
+          : "yalnız admin"
+      }
+      defaultOpen={defaultOpen}
+    >
+      <div className="flex flex-col gap-4">
       <Settlements pending={pending} seriesNames={seriesNames} />
       <IssueForm series={series} />
-      <p className="px-1 text-[11px] text-black/45 dark:text-white/50">
+      <p className="px-1 text-[12px] text-black/55 dark:text-white/60">
         Kupon və nominal ödənişlərinin qeydi:{" "}
         <Link
           href="/settings#istiqraz"
@@ -55,7 +67,8 @@ export function BondAdminPanel({
           Tənzimləmələr <span aria-hidden>→</span>
         </Link>
       </p>
-    </div>
+      </div>
+    </FoldCard>
   );
 }
 
@@ -89,23 +102,23 @@ function Settlements({
 
   return (
     <div className={card}>
-      <div className={eyebrow}>İdarəetmə · İstiqraz hesablaşmaları</div>
+      <div className={eyebrow}>İstiqraz hesablaşmaları</div>
       {error && <div className="mt-2 text-xs text-brand-red dark:text-red-400">{error}</div>}
       {pending.length === 0 ? (
-        <div className="py-3 text-center text-xs text-black/45 dark:text-white/50">
+        <div className="py-3 text-center text-xs text-black/55 dark:text-white/60">
           Təsdiq gözləyən uyğunlaşma yoxdur.
         </div>
       ) : (
         <div className="mt-2 flex flex-col divide-y divide-black/5 dark:divide-white/10">
           {pending.map((t) => (
-            <div key={t.id} className="flex items-center justify-between gap-3 py-3">
+            <div key={t.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="flex flex-col gap-0.5">
                 <span className="text-sm text-ink dark:text-white/90">
                   <span className="font-medium">{t.seller_name}</span>
                   {" → "}
                   <span className="font-medium">{t.buyer_name}</span>
                 </span>
-                <span className="text-[11px] text-black/45 dark:text-white/50">
+                <span className="text-[12px] text-black/55 dark:text-white/60">
                   {seriesNames[t.series_id] ?? "—"} ·{" "}
                   <span className="num">{formatUnits(t.units)}</span> istiqraz ·{" "}
                   <span className="num">{price2(t.price)}</span> · {KIND_LABEL[t.counterparty_kind]}
@@ -222,7 +235,7 @@ function IssueForm({ series }: { series: BondSeries[] }) {
 
   return (
     <form onSubmit={onSubmit} className={card}>
-      <div className={eyebrow}>İdarəetmə · Yeni istiqraz buraxılışı</div>
+      <div className={eyebrow}>Yeni istiqraz buraxılışı</div>
       {/* Full width since the payments card moved out: the form on the
           left, the active series (and their cancel buttons) on the right;
           one column on phones, as before. */}
@@ -276,7 +289,7 @@ function IssueForm({ series }: { series: BondSeries[] }) {
           </label>
 
           {error && <div className="mt-2 text-xs text-brand-red dark:text-red-400">{error}</div>}
-          {msg && <div className="mt-2 text-xs text-brand-green dark:text-emerald-400">{msg}</div>}
+          {msg && <div className="mt-2 text-xs text-brand-green-deep dark:text-emerald-400">{msg}</div>}
 
           <button type="submit" disabled={busy === "issue"} className={`${primaryBtn} mt-4`}>
             {busy === "issue" ? "Buraxılır..." : "Seriyanı burax"}
@@ -285,7 +298,7 @@ function IssueForm({ series }: { series: BondSeries[] }) {
 
         {activeSeries.length > 0 && (
           <div className="border-t border-black/5 pt-3 dark:border-white/10 lg:border-l lg:border-t-0 lg:pl-8 lg:pt-0">
-            <div className="text-[10px] uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+            <div className="text-[12px] font-medium text-black/60 dark:text-white/65">
               Aktiv seriyalar
             </div>
             <div className="mt-1 flex flex-col divide-y divide-black/5 dark:divide-white/10">
@@ -306,7 +319,7 @@ function IssueForm({ series }: { series: BondSeries[] }) {
                 </div>
               ))}
             </div>
-            <p className="mt-1 text-[10px] leading-4 text-black/45 dark:text-white/50">
+            <p className="mt-1 text-[12px] leading-4 text-black/55 dark:text-white/60">
               Yalnız heç bir əqdi olmayan seriya ləğv edilə bilər.
             </p>
           </div>
@@ -327,7 +340,7 @@ function Field({
 }) {
   return (
     <label className={`flex flex-col gap-1.5 ${full ? "col-span-2" : ""}`}>
-      <span className="text-[10px] uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+      <span className="text-[12px] font-medium text-black/60 dark:text-white/65">
         {label}
       </span>
       {children}

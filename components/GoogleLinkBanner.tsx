@@ -125,7 +125,7 @@ export function GoogleLinkBanner({
                 type="button"
                 disabled={busy}
                 onClick={onRedirectLink}
-                className="inline-flex h-8 items-center gap-2 rounded-xl border border-black/10 bg-white/80 px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-black/85 shadow-sm transition hover:-translate-y-px disabled:opacity-60 dark:border-white/15 dark:bg-white/10 dark:text-white/90"
+                className="inline-flex h-8 items-center gap-2 rounded-xl border border-black/10 bg-white/80 px-3 text-[12px] font-semibold text-black/85 shadow-sm transition hover:-translate-y-px disabled:opacity-60 dark:border-white/15 dark:bg-white/10 dark:text-white/90"
               >
                 <GoogleMark />
                 {busy ? "Yönləndirilir…" : "Hesabı bağla"}
@@ -134,7 +134,7 @@ export function GoogleLinkBanner({
             <button
               type="button"
               onClick={onLater}
-              className="text-[10px] font-semibold uppercase tracking-[0.16em] text-black/45 transition hover:text-black/75 dark:text-white/50 dark:hover:text-white/80"
+              className="text-[12px] font-semibold text-black/55 transition hover:text-black/75 dark:text-white/50 dark:hover:text-white/80"
             >
               Sonra
             </button>
@@ -153,7 +153,7 @@ export function GoogleLinkBanner({
   return (
     <section
       aria-label="Google hesabını bağla"
-      className={`relative overflow-hidden rounded-2xl border p-5 text-white sm:p-6 ${gradient}`}
+      className={`relative overflow-hidden rounded-[18px] border p-5 text-white sm:p-6 ${gradient}`}
     >
       <div
         aria-hidden
@@ -161,7 +161,7 @@ export function GoogleLinkBanner({
       />
       <div className="relative flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-white/70">
+          <p className="text-[12px] font-medium text-white/85">
             Google ilə giriş
           </p>
           <h2 className="mt-2 text-[clamp(1.15rem,2.6vw,1.45rem)] font-black tracking-[-0.03em]">
@@ -189,7 +189,7 @@ export function GoogleLinkBanner({
                 type="button"
                 disabled={busy}
                 onClick={onRedirectLink}
-                className={`inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 text-[11px] font-semibold uppercase tracking-[0.16em] ${primaryText} shadow-sm transition hover:-translate-y-0.5 disabled:opacity-60 disabled:hover:translate-y-0`}
+                className={`inline-flex items-center justify-center gap-2 rounded-xl bg-white px-4 py-2.5 min-h-[40px] text-[13px] font-semibold ${primaryText} shadow-sm transition hover:-translate-y-0.5 disabled:opacity-60 disabled:hover:translate-y-0`}
               >
                 <GoogleMark />
                 {busy ? "Google-a yönləndirilir…" : "Google hesabını bağla"}
@@ -198,7 +198,7 @@ export function GoogleLinkBanner({
             <button
               type="button"
               onClick={onLater}
-              className="text-[11px] font-medium text-white/70 transition hover:text-white"
+              className="text-[12px] font-medium text-white/85 transition hover:text-white"
             >
               Sonra
             </button>

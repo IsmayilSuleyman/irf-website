@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { m } from "framer-motion";
+import { HeaderTabs } from "@/components/HeaderTabs";
 import { IsmayilBankLogo } from "@/components/IsmayilBankLogo";
 import { NotificationsBell } from "@/components/NotificationsBell";
 import { ThemeButton } from "@/components/ThemeToggle";
@@ -16,8 +17,9 @@ import { HEADER_DIVIDER, ICON_BTN } from "@/components/iconButton";
 // (İsmayıl: "Fond button will be added on the top navigation panel,
 // alongside light-dark mode change, exit button, notifications") and the
 // gear (admin only, sm+) opens Tənzimləmələr, in the same slot as in the
-// fund header. The phone dock below carries the bank's own tabs (Hesabım ·
-// Hesabla · İstiqraz) and, on phones, the Fond switch. No bottom border, like the fund header.
+// fund header. From lg up the bank's places (Hesabım · Hesabla · İstiqraz)
+// are text tabs here; below that the dock carries them and the Fond switch.
+// No bottom border, like the fund header.
 
 export function BankHeader({
   dateLabel,
@@ -38,7 +40,7 @@ export function BankHeader({
       initial={{ opacity: 0, y: -8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-      className="relative z-40 bg-white/80 px-6 backdrop-blur-xl dark:bg-white/10 sm:sticky sm:top-0"
+      className="relative z-40 bg-white/70 px-4 sm:px-6 backdrop-blur-md dark:bg-[#0c1120]/75 sm:sticky sm:top-0"
     >
       <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 py-3.5 sm:py-4">
         <Link
@@ -48,6 +50,7 @@ export function BankHeader({
         >
           <IsmayilBankLogo size={28} />
         </Link>
+        <HeaderTabs tone="bank" />
 
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
           <span className="num mr-1 hidden text-xs text-black/45 dark:text-white/50 lg:inline">
@@ -62,8 +65,8 @@ export function BankHeader({
               href="/dashboard"
               aria-label="İRF portfelinə keç"
               title="İsmayıl Rifah Fondu"
-              // Phones switch houses from the dock.
-              className={`${ICON_BTN} max-sm:hidden`}
+              // Below lg the dock carries this switch.
+              className={`${ICON_BTN} max-lg:hidden`}
             >
               <img
                 src="/images/irf-mark.png"

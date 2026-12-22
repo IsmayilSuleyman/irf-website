@@ -1,18 +1,30 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { m } from "framer-motion";
-import { formatUnits } from "@/lib/portfolio";
+import { PillSwitch } from "@/components/PillSwitch";
+import { formatAzn, formatUnits } from "@/lib/portfolio";
 import type { BondSeries } from "@/lib/bonds";
 
-const price2 = (n: number) => `${n.toFixed(2)} ₼`;
+export type Side = "buy" | "sell";
 
-export function BondTicket({ series }: { series: BondSeries }) {
+export function BondTicket({
+  series,
+  side,
+  onSide: setSide,
+  price,
+  onPrice: setPrice,
+}: {
+  series: BondSeries;
+  /** Side and price live in BondDesk, so the book can write them. */
+  side: Side;
+  onSide: (side: Side) => void;
+  price: string;
+  onPrice: (price: string) => void;
+}) {
   const router = useRouter();
-  const [side, setSide] = useState<"buy" | "sell">("buy");
   const [units, setUnits] = useState("");
-  const [price, setPrice] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -31,7 +43,7 @@ export function BondTicket({ series }: { series: BondSeries }) {
 
   let hint: string | null = null;
   if (outOfBounds) {
-    hint = `Qiymət ${price2(minPrice)} ilə ${price2(maxPrice)} arasında olmalıdır.`;
+    hint = `Qiymət ${formatAzn(minPrice)} ilə ${formatAzn(maxPrice)} arasında olmalıdır.`;
   } else if (side === "sell" && validU && u > series.my_available) {
     hint = `Sata biləcəyiniz maksimum: ${formatUnits(series.my_available)} istiqraz.`;
   }
@@ -49,7 +61,7 @@ export function BondTicket({ series }: { series: BondSeries }) {
       return;
     }
     if (outOfBounds) {
-      setError(`Qiymət ${price2(minPrice)} ilə ${price2(maxPrice)} arasında olmalıdır.`);
+      setError(`Qiymət ${formatAzn(minPrice)} ilə ${formatAzn(maxPrice)} arasında olmalıdır.`);
       return;
     }
     setLoading(true);
@@ -78,31 +90,18 @@ export function BondTicket({ series }: { series: BondSeries }) {
   };
 
   return (
-    <div className="flex flex-col gap-5 rounded-2xl border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 p-6">
-      <div className="flex items-center justify-between">
-        <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-bank-blue dark:text-blue-400">
-          Sifariş ver
-        </div>
-        <div className="flex gap-1 rounded-full bg-black/5 dark:bg-white/10 p-1">
-          <button
-            type="button"
-            onClick={() => setSide("buy")}
-            className={`rounded-full px-4 py-1 text-xs font-semibold uppercase tracking-[0.18em] transition ${
-              side === "buy" ? "bg-brand-green text-white shadow-sm" : "text-black/45 dark:text-white/50"
-            }`}
-          >
-            Al
-          </button>
-          <button
-            type="button"
-            onClick={() => setSide("sell")}
-            className={`rounded-full px-4 py-1 text-xs font-semibold uppercase tracking-[0.18em] transition ${
-              side === "sell" ? "bg-brand-red text-white shadow-sm" : "text-black/45 dark:text-white/50"
-            }`}
-          >
-            Sat
-          </button>
-        </div>
+    <section className="glass flex flex-col gap-5 p-4 sm:p-6">
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="card-label">Sifariş ver</h2>
+        <PillSwitch
+          label="Sifarişin növü"
+          value={side}
+          onChange={setSide}
+          options={[
+            { key: "buy", label: "Al" },
+            { key: "sell", label: "Sat", tone: "sell" },
+          ]}
+        />
       </div>
 
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
@@ -120,21 +119,21 @@ export function BondTicket({ series }: { series: BondSeries }) {
           label="Qiymət (1 istiqraz)"
           value={price}
           onChange={setPrice}
-          placeholder="0.00"
+          placeholder="0"
           suffix="₼"
         />
 
         <div className="flex flex-wrap gap-2">
           {side === "sell" ? (
             <Shortcut
-              label={`Nominal dəyər — ${price2(series.face_value_azn)}`}
+              label={`Nominal dəyər — ${formatAzn(series.face_value_azn)}`}
               onClick={() => setPrice(String(series.face_value_azn))}
             />
           ) : (
             <Shortcut
               label={
                 primaryActive
-                  ? `Bankdan al — ${price2(series.issue_price_azn)}`
+                  ? `Bankdan al — ${formatAzn(series.issue_price_azn)}`
                   : "Bank inventarı bitib"
               }
               onClick={() => primaryActive && setPrice(String(series.issue_price_azn))}
@@ -143,27 +142,27 @@ export function BondTicket({ series }: { series: BondSeries }) {
           )}
         </div>
 
-        <div className="flex items-baseline justify-between border-t border-black/10 dark:border-white/10 pt-3 text-sm">
-          <span className="text-black/55 dark:text-white/60">Cəmi (təxmini)</span>
-          <span className="num font-bold text-black dark:text-white/90">{price2(total)}</span>
+        <div className="flex items-baseline justify-between border-t border-[color:var(--glass-border)] pt-3.5 text-sm">
+          <span className="text-black/60 dark:text-white/65">Cəmi (təxmini)</span>
+          <span className="num text-xl font-bold text-black/85 dark:text-white/90">{formatAzn(total)}</span>
         </div>
 
-        {hint && <div className="text-xs text-brand-red dark:text-red-400">{hint}</div>}
-        {error && <div className="text-xs text-brand-red dark:text-red-400">{error}</div>}
-        {success && <div className="text-xs text-brand-green dark:text-emerald-400">{success}</div>}
+        {hint && <div className="text-[13px] leading-relaxed text-brand-red dark:text-red-400">{hint}</div>}
+        {error && <div className="text-[13px] leading-relaxed text-brand-red dark:text-red-400">{error}</div>}
+        {success && <div className="text-[13px] leading-relaxed text-brand-green-deep dark:text-emerald-400">{success}</div>}
 
         <m.button
           type="submit"
           disabled={loading || outOfBounds}
           whileTap={{ scale: 0.98 }}
-          className={`mt-1 rounded-xl px-4 py-3 text-sm font-medium uppercase tracking-[0.18em] text-white transition hover:-translate-y-0.5 disabled:opacity-60 disabled:hover:translate-y-0 ${
-            side === "sell" ? "bg-brand-red" : "bg-brand-green"
+          className={`min-h-[48px] rounded-xl px-4 text-[15px] font-semibold text-white transition hover:brightness-110 disabled:opacity-60 ${
+            side === "sell" ? "bg-red-700" : "bg-brand-green-deep"
           }`}
         >
           {loading ? "Göndərilir..." : side === "sell" ? "Satış sifarişi ver" : "Alış sifarişi ver"}
         </m.button>
       </form>
-    </div>
+    </section>
   );
 }
 
@@ -182,13 +181,15 @@ function Field({
   suffix?: string;
   integer?: boolean;
 }) {
+  const id = useId();
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <label className="text-[10px] uppercase tracking-[0.22em] text-black/45 dark:text-white/50">{label}</label>
-        {suffix && <span className="text-[10px] text-black/45 dark:text-white/50">{suffix}</span>}
+    <div className="flex flex-col gap-1">
+      <div className="flex items-center justify-between gap-3 text-[13px] text-black/60 dark:text-white/65">
+        <label htmlFor={id}>{label}</label>
+        {suffix && <span className="num text-[12px]">{suffix}</span>}
       </div>
       <input
+        id={id}
         type="number"
         inputMode={integer ? "numeric" : "decimal"}
         min="0"
@@ -196,7 +197,7 @@ function Field({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="num border-b border-black/10 dark:border-white/10 bg-transparent px-0 py-2 text-lg text-black dark:text-white/90 outline-none transition focus:border-bank-blue dark:focus:border-blue-400"
+        className="num h-11 border-b border-black/15 bg-transparent px-0 text-[19px] font-medium text-black/85 outline-none transition placeholder:text-black/30 focus:border-bank-blue dark:border-white/20 dark:text-white/90 dark:placeholder:text-white/30"
       />
     </div>
   );
@@ -216,7 +217,7 @@ function Shortcut({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="rounded-full border border-black/10 dark:border-white/15 bg-white/60 dark:bg-white/5 px-3 py-1.5 text-[11px] font-medium text-black/70 dark:text-white/75 transition hover:border-bank-blue hover:text-bank-blue dark:hover:text-blue-400 disabled:opacity-50 disabled:hover:border-black/10 disabled:hover:text-black/70"
+      className="min-h-[36px] rounded-full border border-black/10 px-3.5 text-[12px] font-medium text-black/70 transition hover:border-bank-blue hover:text-bank-blue disabled:pointer-events-none disabled:opacity-50 dark:border-white/15 dark:text-white/75 dark:hover:text-blue-400"
     >
       {label}
     </button>

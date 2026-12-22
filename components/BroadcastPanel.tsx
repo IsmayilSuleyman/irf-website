@@ -51,11 +51,11 @@ export function BroadcastPanel({ recipients }: { recipients: string[] }) {
   };
 
   return (
-    <section className="rounded-2xl border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 p-5">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-bank-blue dark:text-blue-400">
-        İdarəetmə · Bildiriş göndər
+    <section className="rounded-[14px] border border-black/10 bg-white/50 dark:border-white/10 dark:bg-white/[0.04] p-4">
+      <p className="text-[13px] font-semibold text-black/85 dark:text-white/90">
+        Bildiriş göndər
       </p>
-      <p className="mt-1 text-[12px] text-black/45 dark:text-white/50">
+      <p className="mt-1 text-[12px] text-black/55 dark:text-white/60">
         Hamıya və ya bir şəxsə xüsusi bildiriş göndər.
       </p>
 
@@ -94,7 +94,7 @@ export function BroadcastPanel({ recipients }: { recipients: string[] }) {
       <button
         onClick={send}
         disabled={busy || !message.trim()}
-        className="mt-3 rounded-full bg-bank-blue px-4 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white transition hover:bg-bank-blue-deep disabled:opacity-50"
+        className="mt-3 rounded-full bg-bank-blue px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-bank-blue-deep disabled:opacity-50"
       >
         {busy ? "Göndərilir..." : target === "" ? "Hamıya göndər" : "Göndər"}
       </button>

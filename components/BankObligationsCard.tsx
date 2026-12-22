@@ -18,11 +18,11 @@ function Row({
   amountAzn: number;
 }) {
   return (
-    <div className="flex items-baseline justify-between gap-4 px-5 py-2.5 sm:px-6">
+    <div className="flex items-baseline justify-between gap-4 px-4 py-2.5 sm:px-6">
       <div className="min-w-0">
         <p className="text-sm text-ink dark:text-white/90">{label}</p>
         {hint ? (
-          <p className="mt-0.5 text-[11px] text-black/45 dark:text-white/50">{hint}</p>
+          <p className="mt-0.5 text-[12px] text-black/55 dark:text-white/60">{hint}</p>
         ) : null}
       </div>
       <p className="num shrink-0 text-sm font-semibold tabular-nums text-ink dark:text-white/90">
@@ -57,15 +57,13 @@ export function BankObligationsCard({
   return (
     <section
       id="ohdelikler"
-      className="scroll-mt-6 rounded-hero border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10"
+      className="glass scroll-mt-24 overflow-hidden"
     >
-      <header className="px-5 py-4 sm:px-6">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
-          Öhdəliklər
-        </p>
-        <h2 className="mt-1 text-[15px] font-semibold tracking-[-0.02em] text-ink dark:text-white/90">
+      <header className="p-4 sm:p-6 sm:pb-4">
+        <h2 className="card-label">Öhdəliklər</h2>
+        <p className="mt-1.5 text-[12px] text-black/55 dark:text-white/60">
           Bankın bütün vədləri
-        </h2>
+        </p>
       </header>
       <div className="divide-y divide-black/5 dark:divide-white/5 border-t border-black/10 dark:border-white/10">
         <Row
@@ -108,7 +106,7 @@ export function BankObligationsCard({
             amountAzn={bondObligations.nominalAzn}
           />
         ) : null}
-        <div className="flex items-baseline justify-between gap-4 px-5 py-3.5 sm:px-6">
+        <div className="flex items-baseline justify-between gap-4 px-4 py-3.5 sm:px-6">
           <p className="text-sm font-semibold text-ink dark:text-white/90">Cəmi öhdəlik</p>
           <p className="num shrink-0 text-[15px] font-bold tabular-nums text-ink dark:text-white/90">
             {formatAzn(totalAzn)}
@@ -116,24 +114,24 @@ export function BankObligationsCard({
         </div>
       </div>
       {settledAzn > 0 ? (
-        <div className="border-t border-black/10 dark:border-white/10 bg-brand-green-mist/60 dark:bg-brand-green/10 px-5 py-3 sm:px-6">
+        <div className="border-t border-black/10 dark:border-white/10 bg-brand-green-mist/60 dark:bg-brand-green/10 px-4 py-3 sm:px-6">
           <p className="text-[12px] font-medium text-brand-green-deep dark:text-emerald-400">
             Bu günə ödənilib: günlük faiz {formatAzn(a.settledInterestAzn)} ·
             mükafatlar {formatAzn(a.settledRewardsAzn)}
           </p>
-          <p className="mt-0.5 text-[11px] text-black/45 dark:text-white/50">
+          <p className="mt-0.5 text-[12px] text-black/55 dark:text-white/60">
             artıq depozitorların balansına köçürülmüş qazanclar
           </p>
         </div>
       ) : null}
       {founderMode ? (
-        <p className="border-t border-black/10 dark:border-white/10 px-5 py-3 text-[11px] text-black/45 dark:text-white/50 sm:px-6">
+        <p className="border-t border-black/10 dark:border-white/10 px-4 py-3 text-[12px] text-black/55 dark:text-white/60 sm:px-6">
           Təsisçi rejimi: İsmayılın öz depoziti, öz istiqrazları və özünə
           hesablanmış faiz bu siyahıda yoxdur — bank özünə borclu deyil.
         </p>
       ) : null}
       {!unsettledAvailable ? (
-        <p className="border-t border-black/10 dark:border-white/10 px-5 py-3 text-[11px] text-black/45 dark:text-white/50 sm:px-6">
+        <p className="border-t border-black/10 dark:border-white/10 px-4 py-3 text-[12px] text-black/55 dark:text-white/60 sm:px-6">
           Günlük faiz və mükafat qeydləri hazırda əlçatan deyil — siyahı
           yalnız cədvəldəki öhdəlikləri göstərir.
         </p>

@@ -67,13 +67,13 @@ function RegistrationRow({
         <p className="text-sm font-medium text-ink dark:text-white/90">
           {reg.firstName} {reg.lastName}
         </p>
-        <p className="text-[11px] text-black/45 dark:text-white/50">
+        <p className="text-[12px] text-black/55 dark:text-white/60">
           {reg.email ?? "—"} · {reg.providers ?? "?"} ·{" "}
           <span className="num">{shortDate(reg.requestedAt)}</span>
         </p>
       </div>
 
-      <div className="mt-3 flex gap-4 text-[11px]">
+      <div className="mt-3 flex gap-4 text-[12px]">
         {(
           [
             ["new", "Yeni hesab"],
@@ -103,7 +103,7 @@ function RegistrationRow({
             maxLength={120}
             className={fieldClass}
           />
-          <label className="inline-flex shrink-0 items-center gap-1.5 text-[11px] text-black/70 dark:text-white/75">
+          <label className="inline-flex shrink-0 items-center gap-1.5 text-[12px] text-black/70 dark:text-white/75">
             <input
               type="checkbox"
               checked={external}
@@ -121,7 +121,7 @@ function RegistrationRow({
                 () => approveRegistration(reg.userId, fullName, external),
               )
             }
-            className="shrink-0 rounded-lg bg-brand-green px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white transition hover:bg-brand-green-soft disabled:opacity-50"
+            className="shrink-0 rounded-lg bg-brand-green px-3 py-2 text-[12px] font-semibold text-white transition hover:bg-brand-green-soft disabled:opacity-50"
           >
             {pending ? "…" : "Təsdiqlə"}
           </button>
@@ -150,7 +150,7 @@ function RegistrationRow({
                 () => linkRegistration(reg.userId, targetId),
               )
             }
-            className="shrink-0 rounded-lg bg-bank-blue px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white transition hover:opacity-90 disabled:opacity-50"
+            className="shrink-0 rounded-lg bg-bank-blue px-3 py-2 text-[12px] font-semibold text-white transition hover:opacity-90 disabled:opacity-50"
           >
             {pending ? "…" : "Bağla"}
           </button>
@@ -172,7 +172,7 @@ function RegistrationRow({
               () => rejectRegistration(reg.userId),
             )
           }
-          className="text-[11px] font-medium text-brand-red/80 transition hover:text-brand-red dark:text-red-400/80 dark:hover:text-red-400 disabled:opacity-50"
+          className="text-[12px] font-medium text-brand-red/80 transition hover:text-brand-red dark:text-red-400/80 dark:hover:text-red-400 disabled:opacity-50"
         >
           Rədd et
         </button>
@@ -199,16 +199,16 @@ export function RegistrationsPanel({
   };
 
   return (
-    <div className="rounded-2xl border border-brand-green/30 dark:border-emerald-400/30 bg-white/90 dark:bg-white/10 p-5">
+    <div className="rounded-[14px] border border-brand-green/30 bg-white/50 p-4 dark:border-emerald-400/30 dark:bg-white/[0.04]">
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-green dark:text-emerald-400">
+        <p className="text-[12px] font-semibold text-brand-green-deep dark:text-emerald-400">
           Qeydiyyat sorğuları
         </p>
-        <span className="text-[11px] text-black/45 dark:text-white/50">
+        <span className="text-[12px] text-black/55 dark:text-white/60">
           <span className="num">{registrations.length}</span> gözləyir
         </span>
       </div>
-      <p className="mt-2 text-[11px] leading-5 text-black/45 dark:text-white/50">
+      <p className="mt-2 text-[12px] leading-5 text-black/55 dark:text-white/60">
         Google ilə daxil olub ad-soyadını yazanlar. Ailə üzvü öz Google
         hesabına keçirsə — mövcud profilinə bağla (tarixçəsi qalır). Yeni
         adamdırsa — adı cədvəldəki kimi yazıb təsdiqlə; adətən kənar üzv.
@@ -224,7 +224,7 @@ export function RegistrationsPanel({
         ))}
       </div>
       {notice ? (
-        <p className="mt-3 text-xs text-brand-green dark:text-emerald-400">{notice}</p>
+        <p className="mt-3 text-xs text-brand-green-deep dark:text-emerald-400">{notice}</p>
       ) : null}
     </div>
   );

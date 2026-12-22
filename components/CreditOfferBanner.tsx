@@ -70,7 +70,7 @@ export function CreditOfferBanner({
   return (
     <section
       aria-label={preview ? "Banner önizləməsi" : undefined}
-      className={`relative overflow-hidden rounded-2xl border border-bank-blue/30 dark:border-blue-400/30 bg-gradient-to-br from-bank-blue to-bank-blue-deep p-5 text-white sm:p-6 ${
+      className={`relative overflow-hidden rounded-[18px] border border-bank-blue/30 dark:border-blue-400/30 bg-gradient-to-br from-bank-blue to-bank-blue-deep p-5 text-white sm:p-6 ${
         preview ? "pointer-events-none select-none" : ""
       }`}
     >
@@ -79,7 +79,7 @@ export function CreditOfferBanner({
         className="absolute -right-10 -top-14 h-40 w-40 rounded-full bg-white/10 blur-2xl"
       />
       <div className="relative">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.22em] text-white/70">
+        <p className="text-[12px] font-semibold text-white/80">
           Xüsusi təklif
         </p>
         <h2 className="mt-2 text-[clamp(1.25rem,3vw,1.6rem)] font-black tracking-[-0.03em]">

@@ -1,5 +1,7 @@
 "use client";
 
+import { FoldRow } from "@/components/FoldCard";
+import { PillSwitch } from "@/components/PillSwitch";
 import { useMemo, useState } from "react";
 import { formatAzn, formatGrouped } from "@/lib/portfolio";
 import { toTitleCaseAz } from "@/lib/user";
@@ -224,25 +226,25 @@ function FlowSankey({ map }: { map: FlowMap }) {
         />
         {map.founder ? (
           <>
-            <text x={(CX0 + CX1) / 2} y={cY + cH / 2 - 26} textAnchor="middle" className="fill-bank-blue text-[9px] font-semibold uppercase tracking-[0.18em] dark:fill-blue-400">
+            <text x={(CX0 + CX1) / 2} y={cY + cH / 2 - 26} textAnchor="middle" className="fill-bank-blue text-[12px] font-semibold uppercase tracking-[0.18em] dark:fill-blue-400">
               Təsisçi rejimi
             </text>
             <text x={(CX0 + CX1) / 2} y={cY + cH / 2 - 10} textAnchor="middle" className="num fill-ink text-[13px] font-bold tabular-nums dark:fill-white/95">
               {formatAzn(map.founder.capitalAzn)}
             </text>
-            <text x={(CX0 + CX1) / 2} y={cY + cH / 2 + 3} textAnchor="middle" className="fill-black/50 text-[9px] dark:fill-white/55">
+            <text x={(CX0 + CX1) / 2} y={cY + cH / 2 + 3} textAnchor="middle" className="fill-black/50 text-[12px] dark:fill-white/55">
               kapital
             </text>
-            <text x={(CX0 + CX1) / 2} y={cY + cH / 2 + 18} textAnchor="middle" className={`num text-[11px] font-semibold tabular-nums ${map.founder.equityAzn >= 0 ? "fill-brand-green-deep dark:fill-emerald-400" : "fill-status-late dark:fill-rose-400"}`}>
+            <text x={(CX0 + CX1) / 2} y={cY + cH / 2 + 18} textAnchor="middle" className={`num text-[12px] font-semibold tabular-nums ${map.founder.equityAzn >= 0 ? "fill-brand-green-deep dark:fill-emerald-400" : "fill-status-late dark:fill-rose-400"}`}>
               xalis {formatAzn(map.founder.equityAzn)}
             </text>
-            <text x={(CX0 + CX1) / 2} y={cY + cH / 2 + 32} textAnchor="middle" className={`num text-[10px] font-medium tabular-nums ${map.founder.monthlyMarginAzn >= 0 ? "fill-brand-green-deep dark:fill-emerald-400" : "fill-status-late dark:fill-rose-400"}`}>
+            <text x={(CX0 + CX1) / 2} y={cY + cH / 2 + 32} textAnchor="middle" className={`num text-[12px] font-medium tabular-nums ${map.founder.monthlyMarginAzn >= 0 ? "fill-brand-green-deep dark:fill-emerald-400" : "fill-status-late dark:fill-rose-400"}`}>
               marja {signed(map.founder.monthlyMarginAzn)}/ay
             </text>
           </>
         ) : (
           <>
-            <text x={(CX0 + CX1) / 2} y={cY + cH / 2 - 6} textAnchor="middle" className="fill-bank-blue text-[10px] font-semibold uppercase tracking-[0.18em] dark:fill-blue-400">
+            <text x={(CX0 + CX1) / 2} y={cY + cH / 2 - 6} textAnchor="middle" className="fill-bank-blue text-[12px] font-semibold uppercase tracking-[0.18em] dark:fill-blue-400">
               İsmayılBank
             </text>
             <text x={(CX0 + CX1) / 2} y={cY + cH / 2 + 12} textAnchor="middle" className="num fill-ink text-[13px] font-bold tabular-nums dark:fill-white/95">
@@ -262,7 +264,7 @@ function FlowBars({ map }: { map: FlowMap }) {
     const visible = nodes.filter((n) => n.amountAzn > 0.005);
     return (
       <div>
-        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-black/45 dark:text-white/50">
+        <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
           {title}
         </p>
         <div className="mt-2 flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-black/[0.05] dark:bg-white/10" aria-hidden>
@@ -296,19 +298,19 @@ function FlowBars({ map }: { map: FlowMap }) {
       <div className="rounded-xl bg-bank-blue-soft px-4 py-3 text-center dark:bg-bank-blue/15">
         {map.founder ? (
           <>
-            <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-bank-blue dark:text-blue-400">
+            <p className="card-label">
               Təsisçi rejimi · kapital
             </p>
             <p className="num mt-0.5 text-lg font-bold tabular-nums text-ink dark:text-white/95">
               {formatAzn(map.founder.capitalAzn)}
             </p>
-            <p className="num text-[11px] font-medium tabular-nums text-black/55 dark:text-white/60">
+            <p className="num text-[12px] font-medium tabular-nums text-black/55 dark:text-white/60">
               xalis {formatAzn(map.founder.equityAzn)} · marja {signed(map.founder.monthlyMarginAzn)}/ay
             </p>
           </>
         ) : (
           <>
-            <p className="text-[9px] font-semibold uppercase tracking-[0.18em] text-bank-blue dark:text-blue-400">
+            <p className="card-label">
               İsmayılBank
             </p>
             <p className="num mt-0.5 text-lg font-bold tabular-nums text-ink dark:text-white/95">
@@ -396,8 +398,8 @@ function ChannelCard({
   }
 
   return (
-    <div className="min-w-0 rounded-card border border-black/10 bg-white/80 px-4 py-3.5 dark:border-white/10 dark:bg-white/5">
-      <p className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-black/45 dark:text-white/50">
+    <div className="min-w-0 rounded-[14px] border border-black/10 bg-white/50 px-3 py-3 dark:border-white/10 dark:bg-white/[0.04] sm:px-4">
+      <p className="flex items-center gap-2 text-[12px] font-medium text-black/60 dark:text-white/65">
         <span aria-hidden className={`h-2 w-2 rounded-full ${CHANNEL_DOT[channel]}`} />
         {FLOW_CHANNEL_LABEL[channel]}
       </p>
@@ -406,7 +408,7 @@ function ChannelCard({
           <p className="num mt-1.5 text-[1.1rem] font-semibold tabular-nums tracking-[-0.02em] text-ink dark:text-white/90">
             +{formatAzn(accruedAzn)}
           </p>
-          <p className="mt-0.5 text-[10px] text-black/40 dark:text-white/45">
+          <p className="mt-0.5 text-[12px] text-black/55 dark:text-white/60">
             hesablanıb · {accrual.length} qeyd
           </p>
         </>
@@ -418,7 +420,7 @@ function ChannelCard({
           <p className="num text-[13px] font-semibold tabular-nums text-status-late dark:text-rose-400">
             −{formatAzn(outAzn)}
           </p>
-          <p className="mt-0.5 text-[10px] text-black/40 dark:text-white/45">
+          <p className="mt-0.5 text-[12px] text-black/55 dark:text-white/60">
             xalis {signed(inAzn - outAzn)} · {cash.length} hərəkət
           </p>
         </>
@@ -426,7 +428,7 @@ function ChannelCard({
       {mine.length > 0 ? (
         <DayStrip values={buckets} tone={isAccrual ? "accrual" : "flow"} />
       ) : (
-        <p className="mt-3 h-9 text-[10px] leading-9 text-black/35 dark:text-white/40">bu dövrdə hərəkət yoxdur</p>
+        <p className="mt-3 h-9 text-[12px] leading-9 text-black/55 dark:text-white/60">bu dövrdə hərəkət yoxdur</p>
       )}
     </div>
   );
@@ -446,11 +448,11 @@ function LedgerRow({ e }: { e: FlowEvent }) {
       ? e.amountAzn >= 0
         ? "text-brand-green-deep dark:text-emerald-400"
         : "text-status-late dark:text-rose-400"
-      : "text-black/50 dark:text-white/55";
+      : "text-black/55 dark:text-white/60";
   const amountText =
     e.kind === "transfer" ? formatAzn(Math.abs(e.amountAzn)) : signed(e.amountAzn);
   return (
-    <div className="flex items-start gap-3 px-5 py-2.5 sm:px-6">
+    <div className="flex items-start gap-3 py-2.5">
       <span aria-hidden className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${CHANNEL_DOT[e.channel]}`} />
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] font-medium text-ink dark:text-white/90">
@@ -459,16 +461,16 @@ function LedgerRow({ e }: { e: FlowEvent }) {
             <span className="truncate text-black/55 dark:text-white/60">— {toTitleCaseAz(e.person)}</span>
           ) : null}
           {e.founder ? (
-            <span className="rounded-full bg-bank-blue-soft px-2 py-0.5 text-[10px] font-semibold text-bank-blue dark:bg-bank-blue/20 dark:text-blue-400">
+            <span className="rounded-full bg-bank-blue-soft px-2 py-0.5 text-[12px] font-semibold text-bank-blue dark:bg-bank-blue/20 dark:text-blue-400">
               Təsisçi
             </span>
           ) : null}
           {pill ? (
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${pill.cls}`}>{pill.text}</span>
+            <span className={`rounded-full px-2 py-0.5 text-[12px] font-semibold ${pill.cls}`}>{pill.text}</span>
           ) : null}
         </p>
         {e.hint ? (
-          <p className="mt-0.5 text-[11px] text-black/45 dark:text-white/50">{e.hint}</p>
+          <p className="mt-0.5 text-[12px] text-black/55 dark:text-white/60">{e.hint}</p>
         ) : null}
       </div>
       <p className={`num shrink-0 text-[13px] font-semibold tabular-nums ${amountCls}`}>{amountText}</p>
@@ -491,7 +493,6 @@ export function BankMoneyFlow({
   todayIso: string;
 }) {
   const [period, setPeriod] = useState<Period>("30");
-  const [open, setOpen] = useState(false);
   const [limit, setLimit] = useState(PAGE);
 
   const fromIso = period === "all" ? null : shiftIso(todayIso, -(Number(period) - 1));
@@ -522,67 +523,32 @@ export function BankMoneyFlow({
   return (
     <section
       id="pul-axini"
-      className="scroll-mt-6 rounded-hero border border-black/10 bg-white/90 dark:border-white/10 dark:bg-white/10"
+      className="glass flex scroll-mt-24 flex-col gap-5 px-4 pt-4 sm:px-6 sm:pt-6"
     >
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 px-6 pt-6 sm:px-7">
+      <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
-            Pul axını
-          </p>
-          <h2 className="mt-1 text-[15px] font-semibold tracking-[-0.02em] text-ink dark:text-white/90">
+          <h2 className="card-label">Pul axını</h2>
+          <p className="mt-1.5 text-[12px] text-black/55 dark:text-white/60">
             Hər qəpiyin yolu
-          </h2>
-          <p className="mt-0.5 text-xs text-black/45 dark:text-white/50">
-            xəritə bu günkü balansdır; kartlar və siyahı seçilmiş dövrün hərəkətləridir
           </p>
         </div>
-        <div role="tablist" aria-label="Dövr" className="flex gap-1 rounded-full border border-black/10 bg-white/70 p-0.5 dark:border-white/10 dark:bg-white/5">
-          {(
-            [
-              ["30", "30 gün"],
-              ["90", "90 gün"],
-              ["all", "Hamısı"],
-            ] as [Period, string][]
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              role="tab"
-              aria-selected={period === key}
-              onClick={() => {
-                setPeriod(key);
-                setLimit(PAGE);
-              }}
-              className={`rounded-full px-3 py-1 text-[11px] font-semibold transition ${
-                period === key
-                  ? "bg-bank-blue text-white"
-                  : "text-black/55 hover:text-bank-blue dark:text-white/60 dark:hover:text-blue-400"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <PillSwitch<Period>
+          label="Dövr"
+          value={period}
+          onChange={(key) => {
+            setPeriod(key);
+            setLimit(PAGE);
+          }}
+          options={[
+            { key: "30", label: "30 gün", tone: "bank" },
+            { key: "90", label: "90 gün", tone: "bank" },
+            { key: "all", label: "Hamısı", tone: "bank" },
+          ]}
+        />
       </header>
 
-      {/* The map */}
-      <div className="px-6 pt-5 sm:px-7">
-        <div className="hidden sm:block">
-          <FlowSankey map={map} />
-        </div>
-        <div className="sm:hidden">
-          <FlowBars map={map} />
-        </div>
-        {map.founder ? (
-          <p className="mt-2 text-[11px] leading-5 text-black/45 dark:text-white/50">
-            Təsisçi rejimi: İsmayılın öz depoziti və öz istiqrazları kapital
-            kimi göstərilir — kənar iştirakçıların vəsaiti ayrıca sayılır.
-          </p>
-        ) : null}
-      </div>
-
       {/* Period totals */}
-      <div className="mx-6 mt-5 flex flex-wrap gap-x-8 gap-y-3 border-t border-black/10 pt-5 dark:border-white/10 sm:mx-7">
+      <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
         {[
           { label: "Giriş", value: `+${formatAzn(summary.inAzn)}`, cls: "text-brand-green-deep dark:text-emerald-400" },
           { label: "Çıxış", value: `−${formatAzn(summary.outAzn)}`, cls: "text-status-late dark:text-rose-400" },
@@ -590,7 +556,7 @@ export function BankMoneyFlow({
           { label: "Hesablanmış faiz və mükafat", value: `+${formatAzn(summary.accruedAzn)}`, cls: "text-black/60 dark:text-white/65" },
         ].map((t) => (
           <div key={t.label}>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-black/45 dark:text-white/50">
+            <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
               {t.label}
             </p>
             <p className={`num mt-1 text-[15px] font-semibold tabular-nums ${t.cls}`}>{t.value}</p>
@@ -598,39 +564,40 @@ export function BankMoneyFlow({
         ))}
       </div>
 
-      {/* Channel cards */}
-      <div className="mt-4 grid grid-cols-2 gap-3 px-6 sm:grid-cols-3 sm:px-7">
+      <div>
+        <FoldRow title="Axın xəritəsi" aside="bu günkü balans">
+      <div>
+        <div className="hidden sm:block">
+          <FlowSankey map={map} />
+        </div>
+        <div className="sm:hidden">
+          <FlowBars map={map} />
+        </div>
+        {map.founder ? (
+          <p className="mt-2 text-[12px] leading-5 text-black/55 dark:text-white/60">
+            Təsisçi rejimi: İsmayılın öz depoziti və öz istiqrazları kapital
+            kimi göstərilir — kənar iştirakçıların vəsaiti ayrıca sayılır.
+          </p>
+        ) : null}
+      </div>
+        </FoldRow>
+        <FoldRow title="Kanallar üzrə" aside={`${channels.length} kanal`}>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
         {channels.map((c) => (
           <ChannelCard key={c} channel={c} events={events} fromIso={fromIso} todayIso={todayIso} />
         ))}
       </div>
-
-      {/* The ledger, folded */}
-      <div className="mt-6 border-t border-black/10 dark:border-white/10">
-        <button
-          type="button"
-          onClick={() => setOpen((o) => !o)}
-          aria-expanded={open}
-          className="flex w-full items-center justify-between gap-4 px-6 py-4 text-left sm:px-7"
-        >
-          <span className="text-[13px] font-semibold text-ink dark:text-white/90">
-            Bütün hərəkətlər{" "}
-            <span className="num text-black/45 dark:text-white/50">({inWindow.length})</span>
-          </span>
-          <span aria-hidden className={`text-black/45 transition dark:text-white/50 ${open ? "rotate-90" : ""}`}>
-            ▸
-          </span>
-        </button>
-        {open ? (
-          inWindow.length === 0 ? (
-            <p className="border-t border-black/5 px-6 py-4 text-sm text-black/45 dark:border-white/5 dark:text-white/50 sm:px-7">
+        </FoldRow>
+        <FoldRow title="Bütün hərəkətlər" aside={inWindow.length}>
+          {inWindow.length === 0 ? (
+            <p className="py-4 text-sm text-black/55 dark:text-white/60">
               Bu dövrdə qeydə alınmış hərəkət yoxdur.
             </p>
           ) : (
-            <div className="border-t border-black/5 pb-3 dark:border-white/5">
+            <div>
               {groups.map((g) => (
                 <div key={g.date}>
-                  <p className="sticky top-0 bg-white/95 px-5 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-black/45 backdrop-blur dark:bg-[#161c2b] dark:text-white/50 sm:px-6">
+                  <p className="pb-1 pt-3 text-[12px] font-semibold text-black/60 dark:text-white/65">
                     {g.date === todayIso ? `bu gün · ${longDate(g.date)}` : longDate(g.date)}
                   </p>
                   <div className="divide-y divide-black/5 dark:divide-white/5">
@@ -645,17 +612,17 @@ export function BankMoneyFlow({
                   <button
                     type="button"
                     onClick={() => setLimit((l) => l + PAGE)}
-                    className="rounded-full border border-bank-blue/30 bg-bank-blue/5 px-4 py-1.5 text-[11px] font-medium text-bank-blue transition hover:bg-bank-blue/10 dark:text-blue-400"
+                    className="rounded-full border border-bank-blue/30 bg-bank-blue/5 px-4 py-1.5 text-[12px] font-medium text-bank-blue transition hover:bg-bank-blue/10 dark:text-blue-400"
                   >
                     Daha çox ↓ ({inWindow.length - limit} qalır)
                   </button>
                 </div>
               ) : null}
             </div>
-          )
-        ) : null}
+          )}
+        </FoldRow>
         {partial ? (
-          <p className="border-t border-black/5 px-6 py-3 text-[11px] text-black/45 dark:border-white/5 dark:text-white/50 sm:px-7">
+          <p className="py-3 text-[12px] text-black/55 dark:text-white/60">
             İstiqraz, günlük faiz və mükafat qeydləri yalnız öz hesabınız
             üzrə göstərilir; cədvəl hərəkətləri (depozit, kredit, aktivlər)
             bütün bank üzrədir.

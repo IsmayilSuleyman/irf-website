@@ -147,15 +147,15 @@ export function CreditOfferPanel({
   }
 
   const TH =
-    "pb-2 text-left text-[10px] font-semibold uppercase tracking-[0.14em] text-black/40 dark:text-white/45";
+    "pb-2 text-left text-[12px] font-medium text-black/60 dark:text-white/65";
   const previewOffer = previewName != null ? offerByName.get(previewName) : null;
 
   return (
-    <div className="rounded-2xl border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 p-5">
+    <div className="rounded-[14px] border border-black/10 bg-white/50 dark:border-white/10 dark:bg-white/[0.04] p-4">
       <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-ink dark:text-white/90">
         Kredit təklifləri
       </h3>
-      <p className="mt-1 text-[11px] leading-4 text-black/45 dark:text-white/50">
+      <p className="mt-1 text-[12px] leading-4 text-black/55 dark:text-white/60">
         Hesab üzrə təklif: sabit ₼ və ya qalan likvidliyin{" "}
         <span className="num">({formatGrouped(netLiquidityAzn, 0)} ₼)</span>{" "}
         faizi kimi. Aktiv krediti olan hesaba banner göstərilmir.
@@ -228,13 +228,13 @@ export function CreditOfferPanel({
                   </td>
                   <td className="py-2 pr-2 align-middle">
                     {saved == null ? (
-                      <span className="text-[11px] text-black/35 dark:text-white/40">—</span>
+                      <span className="text-[12px] text-black/55 dark:text-white/60">—</span>
                     ) : hasLoan ? (
-                      <span className="rounded-full bg-status-late-soft dark:bg-status-late/20 px-2 py-px text-[10px] font-medium text-status-late dark:text-rose-400">
+                      <span className="rounded-full bg-status-late-soft dark:bg-status-late/20 px-2 py-px text-[12px] font-medium text-status-late dark:text-rose-400">
                         gizli — kreditli
                       </span>
                     ) : (
-                      <span className="rounded-full bg-brand-green-mist dark:bg-brand-green/15 px-2 py-px text-[10px] font-medium text-status-paid dark:text-emerald-400">
+                      <span className="rounded-full bg-brand-green-mist dark:bg-brand-green/15 px-2 py-px text-[12px] font-medium text-status-paid dark:text-emerald-400">
                         görünür
                       </span>
                     )}
@@ -246,7 +246,7 @@ export function CreditOfferPanel({
                           type="button"
                           onClick={() => save(name)}
                           disabled={pending}
-                          className="rounded-lg bg-bank-blue px-2.5 py-1.5 text-[11px] font-semibold text-white transition hover:bg-bank-blue-deep disabled:opacity-50"
+                          className="rounded-lg bg-bank-blue px-2.5 py-1.5 text-[12px] font-semibold text-white transition hover:bg-bank-blue-deep disabled:opacity-50"
                         >
                           Saxla
                         </button>
@@ -259,7 +259,7 @@ export function CreditOfferPanel({
                               setPreviewName(previewName === name ? null : name)
                             }
                             disabled={pending}
-                            className={`text-[11px] uppercase tracking-[0.12em] transition-colors ${
+                            className={`px-1 py-1.5 text-[12px] font-medium transition-colors ${
                               previewName === name
                                 ? "text-bank-blue dark:text-blue-400"
                                 : "text-black/40 hover:text-bank-blue dark:text-white/45 dark:hover:text-blue-400"
@@ -271,7 +271,7 @@ export function CreditOfferPanel({
                             type="button"
                             onClick={() => remove(name)}
                             disabled={pending}
-                            className="text-[11px] uppercase tracking-[0.12em] text-black/40 transition-colors hover:text-status-late dark:text-white/45 dark:hover:text-rose-400"
+                            className="px-1 py-1.5 text-[12px] font-medium text-black/55 transition-colors hover:text-status-late dark:text-white/60 dark:hover:text-rose-400"
                           >
                             Sil
                           </button>
@@ -316,7 +316,7 @@ export function CreditOfferPanel({
 
       {previewName != null && previewOffer != null && (
         <div className="mt-4">
-          <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-black/40 dark:text-white/45">
+          <p className="mb-1.5 text-[12px] font-medium text-black/60 dark:text-white/65">
             Önizləmə — {previewName} bunu görür
           </p>
           <CreditOfferBanner

@@ -40,7 +40,7 @@ function GoldLine({ line }: { line: PricedGoldLine }) {
       <p className="flex flex-wrap items-baseline gap-x-2 text-lg font-semibold tracking-[-0.01em] text-ink dark:text-white/90">
         {line.title}
         {line.weightLabel || n > 1 ? (
-          <span className="num text-[15px] font-medium text-black/45 dark:text-white/50">
+          <span className="num text-[15px] font-medium text-black/55 dark:text-white/60">
             {[line.weightLabel, n > 1 ? `× ${n}` : null]
               .filter(Boolean)
               .join(" ")}
@@ -48,12 +48,12 @@ function GoldLine({ line }: { line: PricedGoldLine }) {
         ) : null}
       </p>
       {line.kindNote ? (
-        <p className="mt-0.5 text-[12px] text-black/50 dark:text-white/55">
+        <p className="mt-0.5 text-[12px] text-black/55 dark:text-white/60">
           {line.kindNote}
         </p>
       ) : null}
 
-      <div className="mt-3 flex flex-wrap items-stretch gap-3 sm:gap-x-5 md:flex-nowrap">
+      <div className="mt-3 flex flex-wrap items-stretch gap-3">
         {/* The product itself — AzerGold's own photo. */}
         <div className="flex h-24 w-24 shrink-0 items-center justify-center rounded-card bg-black/[0.04] dark:bg-white/[0.06] sm:h-36 sm:w-36">
           {line.image ? (
@@ -80,31 +80,30 @@ function GoldLine({ line }: { line: PricedGoldLine }) {
 
         {/* Our offer — the headline, beside the picture. */}
         <div className="flex min-w-0 flex-1 flex-col justify-center rounded-card border border-bank-blue/20 bg-bank-blue-soft px-3.5 py-3 dark:border-blue-400/25 dark:bg-bank-blue/15 sm:px-5">
-          <p className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-bank-blue dark:text-blue-400 sm:text-[11px] sm:tracking-[0.16em]">
+          <p className="flex items-center gap-1.5 text-[12px] font-semibold text-bank-blue dark:text-blue-400">
             Bizim təklifimiz
             {line.ourOfferAzn != null ? <GoldLiveDot /> : null}
           </p>
-          <p className="num mt-1 text-[1.625rem] font-bold leading-tight tracking-[-0.02em] text-bank-blue dark:text-blue-300 sm:text-4xl md:text-3xl lg:text-4xl">
+          <p className="num mt-1 text-[1.625rem] font-bold leading-tight tracking-[-0.02em] text-bank-blue dark:text-blue-300 sm:text-3xl">
             <LiveOfferAmount baseOfferAzn={line.ourOfferAzn} count={n} />
           </p>
           {n > 1 && line.ourOfferAzn != null ? (
-            <p className="num mt-0.5 text-[12px] text-black/50 dark:text-white/55">
+            <p className="num mt-0.5 text-[12px] text-black/55 dark:text-white/60">
               <LiveOfferPerPiece baseOfferAzn={line.ourOfferAzn} count={n} />
             </p>
           ) : null}
           {line.ourOfferAzn != null ? (
-            <GoldLiveNote className="mt-1 text-[11px] text-black/45 dark:text-white/50" />
+            <GoldLiveNote className="mt-1 text-[12px] text-black/55 dark:text-white/60" />
           ) : null}
         </div>
 
-        {/* AzerGold's buyback, for comparison: a full-width row that wraps
-              under the pair on phones, a neutral panel beside it from md. */}
-        <dl className="basis-full text-[13px] md:flex md:min-w-0 md:flex-1 md:basis-0 md:flex-col md:justify-center md:rounded-card md:border md:border-black/10 md:bg-black/[0.03] md:px-5 md:py-3 md:dark:border-white/10 md:dark:bg-white/[0.04]">
-          <div className="flex items-baseline justify-between gap-4 md:flex-col md:items-start md:gap-1">
-            <dt className="text-black/60 dark:text-white/65 md:text-[11px] md:font-semibold md:uppercase md:tracking-[0.16em] md:text-black/50 md:dark:text-white/55">
+        {/* AzerGold's own buyback, for comparison, on its own line. */}
+        <dl className="basis-full text-[13px]">
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className="text-black/60 dark:text-white/65">
               AzerGold geri alış təklifi
             </dt>
-            <dd className="num font-semibold text-ink dark:text-white/90 md:text-2xl md:font-bold md:leading-tight md:tracking-[-0.02em] lg:text-3xl">
+            <dd className="num font-semibold text-ink dark:text-white/90">
               {money(buyback)}
             </dd>
           </div>
@@ -136,12 +135,10 @@ export function PhysicalGoldCard({
 
   return (
     <GoldLiveProvider init={live}>
-      <div className="rounded-hero border border-black/10 bg-white/90 p-6 dark:border-white/10 dark:bg-white/10 sm:p-7">
+      <div className="glass h-full p-4 sm:p-6">
         <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-bank-blue dark:text-blue-400">
-            Qızılım
-          </p>
-          <p className="text-[11px] text-black/45 dark:text-white/50">
+          <h2 className="card-label">Bizdən təkliflər</h2>
+          <p className="text-[12px] text-black/55 dark:text-white/60">
             {pricesAvailable
               ? `AzerGold qiymətləri${date ? ` · ${date}` : ""}`
               : "AzerGold qiymətləri hazırda oxunmur"}
@@ -156,7 +153,7 @@ export function PhysicalGoldCard({
 
         {lines.length > 1 && offerTotal > 0 ? (
           <p className="mt-6 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-t border-black/[0.06] pt-3 text-[12px] dark:border-white/10">
-            <span className="text-black/50 dark:text-white/55">
+            <span className="text-black/55 dark:text-white/60">
               Bizim təklifimiz (cəmi)
             </span>
             <span className="num font-semibold text-ink dark:text-white/90">

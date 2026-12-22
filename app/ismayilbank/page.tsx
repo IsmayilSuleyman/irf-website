@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { HeaderTabs } from "@/components/HeaderTabs";
 import { IsmayilBankCalculator } from "@/components/IsmayilBankCalculator";
 import { IsmayilBankDepositCalculator } from "@/components/IsmayilBankDepositCalculator";
 import { IsmayilBankLogo } from "@/components/IsmayilBankLogo";
@@ -28,7 +29,7 @@ function joinMonths(months: number[]): string {
 function SectionCard({
   id,
   label,
-  labelTone = "text-bank-blue/75 dark:text-blue-400/75",
+  labelTone = "text-bank-blue dark:text-blue-400",
   title,
   description,
   children,
@@ -43,12 +44,12 @@ function SectionCard({
   return (
     <section
       id={id}
-      className="scroll-mt-6 rounded-hero border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 p-6 sm:p-8"
+      className="scroll-mt-24 glass p-4 sm:p-6"
     >
-      <p className={`text-[10px] font-semibold uppercase tracking-[0.18em] ${labelTone}`}>
+      <p className={`text-[12px] font-semibold ${labelTone}`}>
         {label}
       </p>
-      <h2 className="mt-1.5 text-xl font-semibold tracking-[-0.02em] text-ink dark:text-white/90 sm:text-2xl">
+      <h2 className="mt-1.5 text-xl font-bold tracking-[-0.025em] text-ink dark:text-white/90 sm:text-[1.4rem]">
         {title}
       </h2>
       {description ? (
@@ -71,8 +72,8 @@ function StatTile({
   tone?: string;
 }) {
   return (
-    <div className="min-w-[8.5rem] flex-1 basis-[calc(50%-0.75rem)] rounded-card border border-black/10 dark:border-white/10 bg-white/80 dark:bg-white/5 px-4 py-3.5 sm:basis-0">
-      <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-black/45 dark:text-white/50">
+    <div className="min-w-[8.5rem] flex-1 basis-[calc(50%-0.75rem)] rounded-[14px] border border-black/10 bg-white/50 px-3.5 py-3 dark:border-white/10 dark:bg-white/[0.04] sm:basis-0">
+      <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
         {label}
       </p>
       <p className={`num mt-1.5 text-[1.25rem] font-semibold tracking-[-0.02em] tabular-nums ${tone}`}>
@@ -145,16 +146,17 @@ export default async function IsmayilBankPage({
     <main className="min-h-screen bg-bank-section">
       {/* Slim public-safe top bar: brand left, way back right — the page can
           be viewed signed-out, so it carries no auth-dependent controls. */}
-      <header className="bg-white/80 dark:bg-white/10 px-6 py-3.5 backdrop-blur-xl sm:py-4">
+      <header className="relative z-40 bg-white/70 px-4 sm:px-6 py-3.5 backdrop-blur-md dark:bg-[#0c1120]/75 sm:sticky sm:top-0 sm:py-4">
         <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4">
           <IsmayilBankLogo size={28} />
+          {user ? <HeaderTabs tone="bank" /> : null}
           {/* The theme button rides in the header here too — the floating
               corner switch stays off the app pages. */}
           <div className="flex items-center gap-2.5">
             <ThemeButton />
             <Link
               href={backHref}
-              className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-black/10 dark:border-white/15 bg-white/80 dark:bg-white/10 px-3.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/55 dark:text-white/60 transition hover:border-bank-blue/30 hover:text-bank-blue dark:hover:text-blue-400 sm:h-9"
+              className="inline-flex h-[34px] items-center gap-1.5 rounded-full border border-black/10 dark:border-white/15 bg-white/80 dark:bg-white/10 px-3.5 text-[13px] font-medium text-black/65 dark:text-white/70 transition hover:border-bank-blue/30 hover:text-bank-blue dark:hover:text-blue-400 sm:h-9"
             >
               <span aria-hidden>←</span>
               {backLabel}
@@ -163,39 +165,39 @@ export default async function IsmayilBankPage({
         </div>
       </header>
 
-      <section className="mx-auto w-full max-w-5xl px-6 py-10 sm:py-12">
+      <section className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 sm:py-8">
         {/* Hero: left-aligned, app-scale type — the products speak through
             the cards below, not through a splash headline. */}
-        <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-bank-blue dark:text-blue-400">
+        <p className="card-label">
           İsmayılBank məhsulları
         </p>
-        <h1 className="mt-2 text-[1.9rem] font-semibold leading-tight tracking-[-0.03em] text-ink dark:text-white/90 sm:text-[2.4rem]">
+        <h1 className="mt-2 text-[1.75rem] font-bold leading-tight tracking-[-0.025em] text-ink dark:text-white/90 sm:text-[2.1rem]">
           Hesabla, müqayisə et, seç
         </h1>
-        <p className="mt-3 max-w-2xl text-[15px] leading-7 text-black/55 dark:text-white/60">
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-black/55 dark:text-white/60">
           Kredit və depozit məhsulları üçün ilkin hesablamanı burada edin —
           şərtləri müqayisə edib sizə uyğun variantı seçin.
         </p>
 
         {/* Product quick-nav — same card row language as /bank's actions. */}
-        <div className="mt-6 flex flex-wrap gap-3">
+        <div className="mt-5 flex flex-wrap gap-2.5">
           {nav.map((a) => (
             <Link
               key={a.href}
               href={a.href}
-              className="group min-w-[8.5rem] flex-1 basis-[calc(50%-0.75rem)] rounded-card border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 px-4 py-3.5 transition hover:-translate-y-0.5 hover:border-bank-blue/30 hover:shadow-sm sm:basis-0"
+              className="group min-w-[8.5rem] flex-1 basis-[calc(50%-0.75rem)] glass px-4 py-3 transition hover:-translate-y-0.5 hover:border-bank-blue/40 sm:basis-0"
             >
               <span className="block text-sm font-semibold tracking-[-0.02em] text-ink dark:text-white/90">
                 {a.label}
               </span>
-              <span className="mt-0.5 block text-[11px] text-black/45 dark:text-white/50">
+              <span className="mt-0.5 block text-[12px] text-black/55 dark:text-white/60">
                 {a.desc}
               </span>
             </Link>
           ))}
         </div>
 
-        <div className="mt-8 space-y-8">
+        <div className="mt-6 space-y-6">
           <SectionCard
             id="kredit"
             label="Kredit"
@@ -211,7 +213,7 @@ export default async function IsmayilBankPage({
           <SectionCard
             id="depozit"
             label="Depozit"
-            labelTone="text-brand-green/75 dark:text-emerald-400/75"
+            labelTone="text-brand-green-deep dark:text-emerald-400"
             title="Depozit kalkulyatoru"
             description={`50–2000 ₼ arasındakı depozit məbləğini seçin və ${joinMonths(depositMonths)} ay müddətlər üzrə müddət sonu qazancını görün.`}
           >
@@ -219,13 +221,13 @@ export default async function IsmayilBankPage({
           </SectionCard>
 
           {/* Bonds teaser — one row, product identity + a single action. */}
-          <section className="rounded-hero border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 p-6 sm:p-8">
+          <section className="glass p-4 sm:p-6">
             <div className="flex flex-col items-start justify-between gap-5 sm:flex-row sm:items-center">
               <div className="max-w-2xl">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-bank-blue/75 dark:text-blue-400/75">
+                <p className="text-[12px] font-semibold text-bank-blue dark:text-blue-400">
                   İstiqraz
                 </p>
-                <h2 className="mt-1.5 text-xl font-semibold tracking-[-0.02em] text-ink dark:text-white/90 sm:text-2xl">
+                <h2 className="mt-1.5 text-xl font-bold tracking-[-0.025em] text-ink dark:text-white/90 sm:text-[1.4rem]">
                   İstiqraz bazarı
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-black/55 dark:text-white/60">
@@ -249,7 +251,7 @@ export default async function IsmayilBankPage({
           <SectionCard
             id="likvidlik"
             label="Şəffaflıq"
-            labelTone="text-black/45 dark:text-white/50"
+            labelTone="text-black/60 dark:text-white/65"
             title="Bank likvidliyi"
             description="Cəlb olunan vəsait (depozitlər və istiqraz satışı) ilə verilmiş kreditlərin canlı balansı."
           >
@@ -296,7 +298,7 @@ export default async function IsmayilBankPage({
                   style={{ width: `${loanBarPct}%` }}
                 />
               </div>
-              <div className="flex gap-4 text-[11px] font-medium text-black/45 dark:text-white/50">
+              <div className="flex gap-4 text-[12px] font-medium text-black/55 dark:text-white/60">
                 <span className="flex items-center gap-1.5">
                   <span className="inline-block h-2 w-2 rounded-full bg-status-late/80" />
                   Kredit

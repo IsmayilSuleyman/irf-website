@@ -10,6 +10,7 @@
 // With no bonds the same card renders the deposit-only story (no bar, no
 // legs); with neither product it is just the 0,00 ₼ answer to "what do I
 // have here" and the page's empty-state copy takes over below.
+import { FoldChevron } from "@/components/FoldCard";
 import { Odometer } from "@/components/Odometer";
 import { formatGrouped, formatGroupedTrim, formatUnits } from "@/lib/portfolio";
 import { formatBakuDate } from "@/lib/user";
@@ -34,7 +35,7 @@ function formatPercent(value: number | null): string {
 
 function EarningsChip({ amountAzn }: { amountAzn: number }) {
   return (
-    <span className="num inline-flex whitespace-nowrap rounded-full bg-brand-green-mist dark:bg-brand-green/15 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-status-paid dark:text-emerald-400">
+    <span className="num inline-flex whitespace-nowrap rounded-full bg-brand-green-mist dark:bg-brand-green/15 px-2.5 py-0.5 text-[12px] font-semibold tabular-nums text-status-paid dark:text-emerald-400">
       ayda +{formatGrouped(amountAzn, 2)} ₼
     </span>
   );
@@ -42,14 +43,12 @@ function EarningsChip({ amountAzn }: { amountAzn: number }) {
 
 function NoteDisclosure({ children }: { children: React.ReactNode }) {
   return (
-    <details className="group mt-3">
-      <summary className="cursor-pointer list-none text-[11px] font-semibold text-black/40 dark:text-white/45 transition hover:text-bank-blue dark:hover:text-blue-400 [&::-webkit-details-marker]:hidden">
-        Qeyd{" "}
-        <span aria-hidden className="inline-block transition group-open:rotate-90">
-          ▸
-        </span>
+    <details className="group mt-1.5">
+      <summary className="inline-flex min-h-[32px] cursor-pointer list-none items-center gap-2 text-[12px] font-semibold text-black/60 transition hover:text-bank-blue dark:text-white/65 dark:hover:text-blue-400 [&::-webkit-details-marker]:hidden">
+        Qeyd
+        <FoldChevron className="group-open:rotate-180" />
       </summary>
-      <p className="mt-2 text-[11px] leading-[1.5] text-black/45 dark:text-white/50">
+      <p className="pb-1 text-[12px] leading-[1.55] text-black/55 dark:text-white/60">
         {children}
       </p>
     </details>
@@ -75,16 +74,16 @@ function Leg({
     <div>
       <div className="flex items-center gap-2">
         <span aria-hidden className={`h-2 w-2 rounded-full ${dotClass}`} />
-        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+        <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
           {label}
         </p>
       </div>
       <p className="num mt-2 text-[1.6rem] font-semibold leading-none tracking-[-0.02em] tabular-nums text-ink dark:text-white/90">
         {formatAmount(amountAzn)}
-        <span className="ml-0.5 text-[1.05rem] font-medium text-black/40 dark:text-white/45">₼</span>
+        <span className="ml-0.5 text-[1.05rem] font-medium text-black/55 dark:text-white/60">₼</span>
       </p>
       {meta ? (
-        <p className="mt-1.5 text-[11px] leading-5 text-black/45 dark:text-white/50">
+        <p className="mt-1.5 text-[12px] leading-5 text-black/55 dark:text-white/60">
           {meta}
         </p>
       ) : null}
@@ -258,22 +257,22 @@ export function BalanceHero({
   );
 
   return (
-    <section className="rounded-hero border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 p-6 sm:p-7">
+    <section className="glass p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         {/* "Depozit balansım" only when the deposit IS the whole balance —
             calling an empty balance a deposit balance would imply a deposit
             that isn't there. */}
-        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+        <h1 className="card-label">
           {hasDeposit && !hasBonds ? "Depozit balansım" : "Ümumi balansım"}
-        </p>
+        </h1>
         {monthlyTotalAzn > 0 ? <EarningsChip amountAzn={monthlyTotalAzn} /> : null}
       </div>
 
       <div
-        className="num mt-3 font-semibold leading-none tracking-[-0.03em] text-ink dark:text-white/90"
+        className="num mt-3 font-bold leading-none tracking-[-0.025em] text-ink dark:text-white/90"
         style={{ fontSize: "clamp(2.6rem, 7vw, 3.6rem)" }}
       >
-        <Odometer value={totalAzn} fractionDigits={2} suffix="₼" />
+        <Odometer value={totalAzn} fractionDigits={2} suffix={"\u00a0₼"} />
       </div>
 
       {/* Composition bar: how the total splits between the two products.
@@ -289,7 +288,7 @@ export function BalanceHero({
       ) : null}
 
       {hasBonds ? (
-        <div className="mt-5 grid grid-cols-1 gap-6 border-t border-black/10 dark:border-white/10 pt-5 sm:grid-cols-2 sm:gap-8">
+        <div className="mt-5 grid grid-cols-1 gap-6 border-t border-[color:var(--glass-border)] pt-5 sm:grid-cols-2 sm:gap-8">
           {hasDeposit ? (
             <Leg
               dotClass="bg-bank-blue dark:bg-blue-500"

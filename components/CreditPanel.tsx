@@ -1,3 +1,4 @@
+import { FoldChevron, FoldRow } from "@/components/FoldCard";
 import { isPaymentPaid } from "@/lib/bankShared";
 import type { BankPaymentScheduleItem } from "@/lib/bank";
 import type { DailyLoanState } from "@/lib/loanInterest";
@@ -60,7 +61,7 @@ export function CreditPanel({
   outstandingAzn,
   monthlyPaymentAzn,
   schedule,
-  title = "İsmayılBank ilə olan kreditim",
+  title = "Kreditim",
   daily = null,
 }: {
   outstandingAzn: number;
@@ -91,6 +92,10 @@ export function CreditPanel({
   const paidPct = totalAzn > 0 ? Math.round((paidAzn / totalAzn) * 100) : null;
   const settled = outstandingAzn <= 0 && remainingCount === 0;
 
+  // A long plan shows the next three payments; the rest is one tap away.
+  const foldSchedule = rows.length > 4;
+  const preview = rows.filter((r) => !r.paid).slice(0, 3);
+
   const next = rows.find((r) => r.isNext) ?? null;
   const nextDays = next ? daysUntil(next.item.date, now) : null;
   const nextCountdown =
@@ -105,18 +110,16 @@ export function CreditPanel({
             : `${nextDays} gün qaldı`;
 
   return (
-    <section className="overflow-hidden rounded-hero border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10">
-      <div className="p-6 sm:p-7">
+    <section className="glass h-full overflow-hidden p-4 sm:p-6">
+      <div>
         <div className="flex items-center justify-between gap-3">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
-            {title}
-          </p>
+          <h2 className="card-label min-w-0 break-words">{title}</h2>
           {settled ? (
-            <span className="rounded-full bg-brand-green-mist dark:bg-brand-green/15 px-2.5 py-0.5 text-[11px] font-semibold text-status-paid dark:text-emerald-400">
+            <span className="rounded-full bg-brand-green-mist dark:bg-brand-green/15 px-2.5 py-0.5 text-[12px] font-semibold text-status-paid dark:text-emerald-400">
               Tam ödənildi
             </span>
           ) : paidPct != null ? (
-            <span className="whitespace-nowrap rounded-full bg-brand-green-mist dark:bg-brand-green/15 px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-status-paid dark:text-emerald-400">
+            <span className="whitespace-nowrap rounded-full bg-brand-green-mist dark:bg-brand-green/15 px-2.5 py-0.5 text-[12px] font-semibold tabular-nums text-status-paid dark:text-emerald-400">
               {paidPct}% ödənilib
             </span>
           ) : null}
@@ -127,22 +130,22 @@ export function CreditPanel({
         <div className="mt-4 flex flex-wrap items-end justify-between gap-x-8 gap-y-5">
           <div>
             <p
-              className={`num text-[2.4rem] font-semibold leading-none tracking-[-0.03em] tabular-nums sm:text-[2.8rem] ${
+              className={`num text-[2.25rem] font-bold leading-none tracking-[-0.025em] tabular-nums sm:text-[2.5rem] ${
                 settled
-                  ? "text-black/35 dark:text-white/40"
+                  ? "text-black/55 dark:text-white/60"
                   : "text-ink dark:text-white/90"
               }`}
             >
               {formatAmount(Math.max(0, outstandingAzn))}
-              <span className="ml-1 text-[1.4rem] font-medium text-black/40 dark:text-white/45">
+              <span className="ml-1 text-[1.4rem] font-medium text-black/55 dark:text-white/60">
                 ₼
               </span>
             </p>
-            <p className="mt-1.5 text-xs text-black/45 dark:text-white/50">
+            <p className="mt-1.5 text-xs text-black/55 dark:text-white/60">
               {settled ? "kredit bağlanıb" : daily ? "bu günə qalan borc" : "qalan borc"}
             </p>
             {daily && !settled ? (
-              <p className="mt-1 text-[11px] tabular-nums text-black/40 dark:text-white/45">
+              <p className="mt-1 text-[12px] tabular-nums text-black/55 dark:text-white/60">
                 əsas borc {formatAmount(daily.principalRemainingAzn)} ₼ + faiz{" "}
                 {formatAmount(daily.accruedInterestAzn)} ₼
               </p>
@@ -152,7 +155,7 @@ export function CreditPanel({
           {next ? (
             <div className="flex items-center gap-4 rounded-card border border-bank-blue-ring/60 dark:border-bank-blue/40 bg-bank-blue-soft/60 dark:bg-bank-blue/10 px-4 py-3">
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-bank-blue/80 dark:text-blue-400/80">
+                <p className="card-label">
                   Növbəti ödəniş
                 </p>
                 <p className="mt-1 text-sm font-semibold text-ink dark:text-white/90">
@@ -169,10 +172,10 @@ export function CreditPanel({
                 </p>
                 {nextCountdown ? (
                   <p
-                    className={`mt-0.5 text-[11px] font-semibold ${
+                    className={`mt-0.5 text-[12px] font-semibold ${
                       next.late
                         ? "text-status-late dark:text-rose-400"
-                        : "text-black/45 dark:text-white/50"
+                        : "text-black/55 dark:text-white/60"
                     }`}
                   >
                     {nextCountdown}
@@ -203,7 +206,7 @@ export function CreditPanel({
                 />
               ))}
             </div>
-            <div className="mt-2.5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-[11px] text-black/45 dark:text-white/50">
+            <div className="mt-2.5 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-[12px] text-black/55 dark:text-white/60">
               <p className="tabular-nums">
                 <span className="font-semibold text-status-paid dark:text-emerald-400">
                   {formatAmount(paidAzn)} ₼
@@ -225,10 +228,13 @@ export function CreditPanel({
         {/* Daily interest: the rate, what one day costs now, and what has
             been / will be paid — so an early payment visibly shrinks it. */}
         {daily ? (
-          <div className="mt-6 rounded-card border border-black/10 dark:border-white/10 bg-black/[0.02] dark:bg-white/[0.03] px-4 py-3.5">
+          <div className="mt-5">
+            <FoldRow
+              title={`Faiz necə hesablanır — illik ${formatGroupedTrim(daily.terms.annualRatePct, 2)}%`}
+            >
             <dl className="grid grid-cols-3 gap-3">
               <div className="min-w-0">
-                <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 dark:text-white/50">
+                <dt className="text-[12px] font-medium text-black/60 dark:text-white/65">
                   Faiz
                 </dt>
                 <dd className="num mt-1 text-sm font-semibold tabular-nums text-ink dark:text-white/90">
@@ -236,7 +242,7 @@ export function CreditPanel({
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 dark:text-white/50">
+                <dt className="text-[12px] font-medium text-black/60 dark:text-white/65">
                   Gündəlik
                 </dt>
                 <dd className="num mt-1 text-sm font-semibold tabular-nums text-ink dark:text-white/90">
@@ -244,7 +250,7 @@ export function CreditPanel({
                 </dd>
               </div>
               <div className="min-w-0">
-                <dt className="text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 dark:text-white/50">
+                <dt className="text-[12px] font-medium text-black/60 dark:text-white/65">
                   Ümumi faiz
                 </dt>
                 <dd className="num mt-1 text-sm font-semibold tabular-nums text-ink dark:text-white/90">
@@ -252,7 +258,7 @@ export function CreditPanel({
                 </dd>
               </div>
             </dl>
-            <p className="mt-3 text-[11px] leading-relaxed text-black/50 dark:text-white/55">
+            <p className="mt-3 text-[12px] leading-relaxed text-black/55 dark:text-white/60">
               Faiz hər gün yalnız qalan əsas borca hesablanır: tez ödədikcə faiz
               azalır və növbəti ödənişlər yenidən hesablanır.
               {daily.interestPaidAzn > 0
@@ -262,6 +268,7 @@ export function CreditPanel({
                 ? ` Artıq ödəniş: ${formatAmount(daily.overpaidAzn)} ₼.`
                 : ""}
             </p>
+            </FoldRow>
           </div>
         ) : null}
       </div>
@@ -270,28 +277,63 @@ export function CreditPanel({
           next, hollow = planned), so rows stay quiet — date left, amount
           right, and only the next row gets a tinted backdrop. */}
       {rows.length > 0 ? (
-        <div className="border-t border-black/10 dark:border-white/10 px-6 pb-6 pt-4 sm:px-7">
+        <div
+          className={`group/sched border-t border-[color:var(--glass-border)] pt-4 ${
+            daily ? "" : "mt-5"
+          }`}
+        >
           <div className="flex items-baseline justify-between">
-            <h3 className="text-[13px] font-semibold tracking-[-0.01em] text-ink dark:text-white/90">
+            <h3 className="text-[13px] font-semibold text-black/85 dark:text-white/90">
               Ödəniş cədvəli
             </h3>
-            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+            <span className="text-[12px] text-black/55 dark:text-white/60">
               {rows.length} ödəniş
             </span>
           </div>
-          <ol className="relative mt-3">
-            {/* The rail sits behind the dots; top/bottom insets keep it from
-                poking past the first and last dot centers. */}
-            <span
-              aria-hidden
-              className="absolute bottom-5 left-[9px] top-5 w-px bg-black/10 dark:bg-white/15"
-            />
-            {rows.map((r, i) => (
+          {foldSchedule ? (
+            <>
+              {preview.length > 0 ? (
+                <div className="group-has-[details[open]]/sched:hidden">
+                  <Schedule rows={preview} />
+                </div>
+              ) : null}
+              <details className="group/all">
+                <summary className="flex min-h-[40px] cursor-pointer list-none items-center gap-2 text-[13px] font-semibold text-bank-blue dark:text-blue-400 [&::-webkit-details-marker]:hidden">
+                  <span className="group-open/all:hidden">
+                    Bütün ödənişləri göstər
+                  </span>
+                  <span className="hidden group-open/all:inline">
+                    Yalnız növbəti ödənişlər
+                  </span>
+                  <FoldChevron className="group-open/all:rotate-180" />
+                </summary>
+                <Schedule rows={rows} />
+              </details>
+            </>
+          ) : (
+            <Schedule rows={rows} />
+          )}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+function Schedule({ rows }: { rows: Row[] }) {
+  return (
+    <ol className="relative mt-2">
+      {/* The rail sits behind the dots; top/bottom insets keep it from
+          poking past the first and last dot centers. */}
+      <span
+        aria-hidden
+        className="absolute bottom-5 left-[9px] top-5 w-px bg-black/10 dark:bg-white/15"
+      />
+      {rows.map((r, i) => (
               <li
                 key={`${r.item.date}-${i}`}
                 className={`relative flex items-center gap-4 py-2.5 ${
                   r.isNext
-                    ? "-mx-3 rounded-card bg-bank-blue-soft/60 dark:bg-bank-blue/10 px-3"
+                    ? "-mx-2 rounded-xl bg-bank-blue-soft/60 dark:bg-bank-blue/10 px-2"
                     : ""
                 }`}
               >
@@ -333,19 +375,19 @@ export function CreditPanel({
                   <p
                     className={`truncate text-sm ${
                       r.paid
-                        ? "font-medium text-black/45 dark:text-white/50"
+                        ? "font-medium text-black/55 dark:text-white/60"
                         : "font-semibold text-ink dark:text-white/90"
                     }`}
                   >
                     {formatDateLabel(r.item.date)}
                   </p>
                   {r.item.label ? (
-                    <p className="mt-0.5 truncate text-[11px] text-black/40 dark:text-white/40">
+                    <p className="mt-0.5 text-[12px] text-black/55 dark:text-white/60">
                       {r.item.label}
                     </p>
                   ) : null}
                   {r.item.principalAzn != null && r.item.interestAzn != null ? (
-                    <p className="mt-0.5 truncate text-[11px] tabular-nums text-black/40 dark:text-white/40">
+                    <p className="mt-0.5 text-[12px] tabular-nums text-black/55 dark:text-white/60">
                       əsas {formatAmount(r.item.principalAzn)} ₼ · faiz{" "}
                       {formatAmount(r.item.interestAzn)} ₼
                     </p>
@@ -355,7 +397,7 @@ export function CreditPanel({
                   <p
                     className={`num text-sm font-semibold tabular-nums ${
                       r.paid
-                        ? "text-black/40 dark:text-white/45"
+                        ? "text-black/55 dark:text-white/60"
                         : "text-ink dark:text-white/90"
                     }`}
                   >
@@ -364,7 +406,7 @@ export function CreditPanel({
                       : "—"}
                   </p>
                   <p
-                    className={`mt-0.5 text-[10px] font-semibold ${
+                    className={`mt-0.5 text-[12px] font-semibold ${
                       r.paid
                         ? "text-status-paid dark:text-emerald-400"
                         : r.isNext
@@ -384,10 +426,7 @@ export function CreditPanel({
                   </p>
                 </div>
               </li>
-            ))}
-          </ol>
-        </div>
-      ) : null}
-    </section>
+      ))}
+    </ol>
   );
 }
