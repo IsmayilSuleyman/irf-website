@@ -17,7 +17,7 @@ import { HEADER_DIVIDER, ICON_BTN } from "@/components/iconButton";
 // alongside light-dark mode change, exit button, notifications") and the
 // gear (admin only, sm+) opens Tənzimləmələr, in the same slot as in the
 // fund header. The phone dock below carries the bank's own tabs (Hesabım ·
-// Hesabla · İstiqraz). No bottom border, like the fund header.
+// Hesabla · İstiqraz) and, on phones, the Fond switch. No bottom border, like the fund header.
 
 export function BankHeader({
   dateLabel,
@@ -62,7 +62,8 @@ export function BankHeader({
               href="/dashboard"
               aria-label="İRF portfelinə keç"
               title="İsmayıl Rifah Fondu"
-              className={ICON_BTN}
+              // Phones switch houses from the dock.
+              className={`${ICON_BTN} max-sm:hidden`}
             >
               <img
                 src="/images/irf-mark.png"

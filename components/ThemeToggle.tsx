@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 import { usePathname } from "next/navigation";
 import { isAppRoute } from "@/components/MobileTabBar";
 import { ICON_BTN } from "@/components/iconButton";
+import { switchThemeFrom } from "@/components/themeDroplet";
 
 // Light/dark switching. The initial theme is applied before paint by the
 // inline script in app/layout.tsx; the controls here change the class and
@@ -42,10 +44,10 @@ function currentMode(): ThemeMode {
 const systemPrefersDark = () =>
   window.matchMedia("(prefers-color-scheme: dark)").matches;
 
-/** Apply a theme choice now and remember it (same rule as the init script). */
-export function setThemeMode(mode: ThemeMode) {
+/** Apply a theme choice and remember it (same rule as the init script). When
+ *  the look actually changes, it spreads out of `origin`, the pressed button. */
+export function setThemeMode(mode: ThemeMode, origin: Element | null = null) {
   const dark = mode === "dark" || (mode === "system" && systemPrefersDark());
-  document.documentElement.classList.toggle("dark", dark);
   try {
     if (mode === "system") localStorage.removeItem(STORAGE_KEY);
     else localStorage.setItem(STORAGE_KEY, mode);
@@ -53,7 +55,14 @@ export function setThemeMode(mode: ThemeMode) {
   } catch {
     unsavedMode = mode;
   }
-  window.dispatchEvent(new Event(THEME_EVENT));
+  const apply = () => {
+    document.documentElement.classList.toggle("dark", dark);
+    // Flushed, so the icons are already the new ones when the browser takes
+    // its picture of the new theme.
+    flushSync(() => window.dispatchEvent(new Event(THEME_EVENT)));
+  };
+  if (document.documentElement.classList.contains("dark") === dark) apply();
+  else switchThemeFrom(origin, apply);
 }
 
 export function useTheme() {
@@ -87,9 +96,9 @@ export function useTheme() {
     };
   }, []);
 
-  const toggle = () => {
+  const toggle = (e: MouseEvent<HTMLElement>) => {
     const next = !document.documentElement.classList.contains("dark");
-    setThemeMode(next ? "dark" : "light");
+    setThemeMode(next ? "dark" : "light", e.currentTarget);
   };
 
   return {

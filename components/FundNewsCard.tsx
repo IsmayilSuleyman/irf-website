@@ -313,16 +313,16 @@ export function FundNewsCard({
   const empty = news.fresh.length === 0 && news.archive.length === 0;
 
   return (
-    <div className="glass flex flex-col gap-4 p-6">
+    <div className="glass flex flex-col gap-4 p-4 sm:p-6">
       <div className="flex items-center justify-between gap-4">
-        <div className="text-[11px] uppercase tracking-[0.16em] text-brand-green/80 sm:text-[14px] sm:tracking-[0.22em]">
+        <div className="card-label">
           Fondumuz haqqında xəbərlər
         </div>
         {canPost && !composing ? (
           <button
             type="button"
             onClick={() => setComposing(true)}
-            className="text-[11px] uppercase tracking-[0.18em] text-brand-green transition-colors hover:text-brand-green-deep dark:text-emerald-400"
+            className="text-[12px] font-semibold text-brand-green-deep transition-colors hover:text-brand-green dark:text-emerald-400"
           >
             Yeni xəbər
           </button>
@@ -373,7 +373,7 @@ export function FundNewsCard({
 
       {news.archive.length > 0 ? (
         <details className="group">
-          <summary className="cursor-pointer list-none text-[11px] font-semibold uppercase tracking-[0.18em] text-black/45 transition-colors hover:text-black/70 dark:text-white/50 dark:hover:text-white/75">
+          <summary className="flex cursor-pointer list-none items-center gap-1.5 border-t border-[color:var(--glass-border)] pt-3 text-[13px] font-semibold text-black/60 transition-colors hover:text-black/85 dark:text-white/65 dark:hover:text-white/90">
             Arxiv ({news.archive.length}){" "}
             <span className="inline-block transition-transform group-open:rotate-90">
               ▸

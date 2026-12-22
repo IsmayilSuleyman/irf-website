@@ -51,11 +51,11 @@ function Pill({ pct }: { pct: number | null }) {
     pct == null
       ? "border-black/10 text-black/45 dark:border-white/15 dark:text-white/50"
       : pct >= 0
-        ? "border-brand-green/40 text-brand-green dark:text-emerald-400"
+        ? "border-brand-green/40 text-brand-green-deep dark:text-emerald-400"
         : "border-brand-red/40 text-brand-red dark:text-red-400";
   return (
     <span
-      className={`num inline-flex min-w-[3.6rem] justify-center rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${cls}`}
+      className={`num inline-flex min-w-[3.6rem] justify-center rounded-md border px-1.5 py-0.5 text-[11px] font-semibold ${cls}`}
     >
       {pct == null ? "—" : fmtPct(pct)}
     </span>
@@ -259,10 +259,10 @@ export function MarketRailCard({
       {holdingQuotes.length > 0 ? (
         <div className="flex flex-col gap-2 border-t border-[color:var(--glass-border)] pt-3">
           <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[10px] uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-black/55 dark:text-white/60">
               Fond mövqeləri
             </span>
-            <span className="num text-[10px] text-black/45 dark:text-white/50">
+            <span className="num text-[11px] text-black/55 dark:text-white/60">
               {holdingQuotes.length} mövqe
             </span>
           </div>
@@ -275,7 +275,7 @@ export function MarketRailCard({
                 onClick={() => openAsset(q.key)}
                 title={q.name ?? q.label}
                 aria-label={`${q.name ?? q.label} — qiymət tarixçəsi`}
-                className={`num inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-medium transition hover:border-brand-green/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/40 dark:hover:border-emerald-400/60 ${
+                className={`num inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium transition hover:border-brand-green/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/40 dark:hover:border-emerald-400/60 ${
                   q.changePct == null
                     ? "border-black/10 text-black/55 dark:border-white/15 dark:text-white/60"
                     : q.changePct >= 0
@@ -294,7 +294,7 @@ export function MarketRailCard({
                 type="button"
                 onClick={() => setAllChips((a) => !a)}
                 aria-expanded={allChips}
-                className="rounded-full border border-brand-green/30 bg-brand-green/5 px-2 py-0.5 text-[10px] font-semibold text-brand-green transition hover:bg-brand-green/10 dark:text-emerald-400"
+                className="rounded-full border border-brand-green/30 bg-brand-green/5 px-2 py-0.5 text-[11px] font-semibold text-brand-green-deep transition hover:bg-brand-green/10 dark:text-emerald-400"
               >
                 {allChips ? "Daha az" : `+${hiddenChips} daha`}
               </button>
@@ -420,7 +420,7 @@ export function MarketRailCard({
             ref={backRef}
             type="button"
             onClick={closeAsset}
-            className="-ml-1 flex items-center gap-1 rounded-md px-1 text-[11px] uppercase tracking-[0.16em] text-brand-green/80 transition hover:text-brand-green focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/40 sm:text-[14px] sm:tracking-[0.22em] dark:hover:text-emerald-400"
+            className="card-label -ml-1 flex items-center gap-1 rounded-md px-1 transition hover:opacity-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-green/40"
           >
             <span aria-hidden className="tracking-normal">
               ←
@@ -428,13 +428,13 @@ export function MarketRailCard({
             Bazar
           </button>
         ) : (
-          <span className="text-[11px] uppercase tracking-[0.16em] text-brand-green/80 sm:text-[14px] sm:tracking-[0.22em]">
+          <span className="card-label">
             Bazar
           </span>
         )}
         <Link
           href="/market"
-          className="text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-green transition hover:text-brand-green-deep dark:text-emerald-400"
+          className="text-[12px] font-semibold text-brand-green-deep transition hover:text-brand-green dark:text-emerald-400"
         >
           Hamısı →
         </Link>

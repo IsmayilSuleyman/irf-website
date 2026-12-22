@@ -12,13 +12,15 @@ import { MobileTabBar } from "@/components/MobileTabBar";
 // as a `dark` class on <html> so there is no light-flash on load.
 const themeInitScript = `(function(){var t=null;try{t=localStorage.getItem("theme")}catch(e){}var d=t==="dark"||(t!=="light"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d)})();`;
 
-// Self-hosted via next/font so every platform (Windows/Android included)
-// renders the same face instead of falling back to Segoe UI/Roboto.
+// Self-hosted via next/font for Windows/Android; Apple devices use their own
+// SF Pro (see fontFamily.sans), so the file is not preloaded: a browser
+// fetches it only when it actually renders in it.
 // latin-ext covers the Azerbaijani letters (ə, ı, ş, ğ, ö, ü, ç).
 const inter = Inter({
   subsets: ["latin", "latin-ext"],
   variable: "--font-inter",
   display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {

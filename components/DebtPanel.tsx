@@ -39,9 +39,9 @@ function PaidOffBar({ remaining, original }: { remaining: number; original: numb
   );
 }
 
-// Borclar — admin-only, personal view. Optionally hide-able (İsmayıl's
-// ask): the header row with the monthly total always shows, the summary,
-// chart and list fold behind the Gizlət pill and the choice is remembered.
+// Borclar — admin-only, personal view. One line until opened: the monthly
+// total always shows, the summary, chart and list sit behind the Göstər pill
+// and the choice is remembered.
 export function DebtPanel({
   projections,
   schedule,
@@ -49,20 +49,21 @@ export function DebtPanel({
   projections: DebtProjection[];
   schedule: DebtSchedulePoint[];
 }) {
-  const [open, toggle] = useRememberedOpen("irf-fold-borclar");
+  const [open, toggle] = useRememberedOpen("irf-fold-borclar", false);
   const totalRemaining = projections.reduce((s, d) => s + d.remainingAzn, 0);
   const totalOriginal = projections.reduce((s, d) => s + d.originalAzn, 0);
   const totalMonthly = projections.reduce((s, d) => s + d.monthlyPaymentAzn, 0);
 
   return (
-    <div className="glass p-6">
+    <div className={`glass px-4 sm:px-6 ${open ? "pb-6 pt-4" : "py-4"}`}>
       <div className="flex items-center justify-between gap-3">
-        <div className="text-[10px] uppercase tracking-[0.22em] text-brand-red dark:text-red-400/80">
+        <div className="card-label">
           Borclar
         </div>
         <div className="flex items-center gap-3">
-          <div className="num text-xs text-black/45 dark:text-white/50">
-            {formatAzn(totalMonthly)} / ay
+          <div className="num text-[13px] font-semibold text-black/85 dark:text-white/90">
+            {formatAzn(totalMonthly)}{" "}
+            <span className="font-normal text-black/55 dark:text-white/60">/ ay</span>
           </div>
           <CollapseButton open={open} onClick={toggle} />
         </div>

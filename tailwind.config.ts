@@ -42,12 +42,14 @@ const config: Config = {
         hero: "2rem", // large feature cards / page shells
       },
       fontFamily: {
+        // Apple devices show their own SF Pro (it can't be served as a web
+        // font); everything else gets the self-hosted Inter.
         sans: [
-          "var(--font-inter)",
           "-apple-system",
           "BlinkMacSystemFont",
-          "SF Pro Display",
           "SF Pro Text",
+          "SF Pro Display",
+          "var(--font-inter)",
           "Segoe UI",
           "system-ui",
           "sans-serif",

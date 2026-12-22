@@ -6,6 +6,8 @@ type Props = {
   value: number;
   fractionDigits?: number;
   suffix?: string;
+  /** Quieter unit beside a headline figure. */
+  suffixClassName?: string;
   className?: string;
 };
 
@@ -15,6 +17,7 @@ export function Odometer({
   value,
   fractionDigits = 2,
   suffix,
+  suffixClassName,
   className = "",
 }: Props) {
   const safe = Number.isFinite(value) ? value : 0;
@@ -41,7 +44,11 @@ export function Odometer({
           </span>
         );
       })}
-      {suffix && <span aria-hidden="true">{suffix}</span>}
+      {suffix && (
+        <span aria-hidden="true" className={suffixClassName}>
+          {suffix}
+        </span>
+      )}
     </span>
   );
 }

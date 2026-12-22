@@ -52,7 +52,14 @@ export function RewardToastBody({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function DailyRewardCard({ state }: { state: DailyRewardState }) {
+export function DailyRewardCard({
+  state,
+  surface = "bank",
+}: {
+  state: DailyRewardState;
+  /** The fund's dashboard wears the glass card, /bank its own white one. */
+  surface?: "bank" | "glass";
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [localClaimed, setLocalClaimed] = useState(false);
@@ -102,7 +109,13 @@ export function DailyRewardCard({ state }: { state: DailyRewardState }) {
   };
 
   return (
-    <section className="rounded-hero border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 p-5 sm:px-6">
+    <section
+      className={
+        surface === "glass"
+          ? "glass p-4 sm:p-5"
+          : "rounded-hero border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 p-5 sm:px-6"
+      }
+    >
       <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-green-mist dark:bg-brand-green/15 text-status-paid dark:text-emerald-400">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -192,8 +205,8 @@ export function DailyRewardCard({ state }: { state: DailyRewardState }) {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 8 }}
                   transition={{ duration: 0.25, ease: "easeOut" }}
-                  // bottom-24 clears the mobile tab bar; sm+ sits nearer the edge.
-                  className="pointer-events-none fixed inset-x-0 bottom-24 z-[100] flex justify-center px-4 sm:bottom-8"
+                  // bottom-24 clears the glass dock; lg+ sits nearer the edge.
+                  className="pointer-events-none fixed inset-x-0 bottom-24 z-[100] flex justify-center px-4 lg:bottom-8"
                 >
                   <RewardToastBody onClose={closeToast} />
                 </m.div>
