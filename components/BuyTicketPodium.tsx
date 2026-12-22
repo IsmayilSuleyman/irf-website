@@ -1,17 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { formatAzn, formatGroupedTrim } from "@/lib/portfolio";
+import { formatAzn, formatGrouped, formatGroupedTrim } from "@/lib/portfolio";
 import { scorePill } from "@/components/MomentumFactorTable";
 import { CLOSE_CALL_GAP } from "@/lib/momentum";
 import { SectorIcon } from "@/components/SectorIcon";
 import { sectorColor } from "@/lib/sectorColors";
 import { Masked } from "@/components/Masked";
-import {
-  CollapseBody,
-  CollapseButton,
-  useRememberedOpen,
-} from "@/components/Collapsible";
+import { CollapseBody, useRememberedOpen } from "@/components/Collapsible";
+import { FoldChevron, FoldRow } from "@/components/FoldCard";
 import {
   savePurchaseCadence,
   saveWeeklyBudget,
@@ -32,15 +29,15 @@ import type { SellSignal, SellState } from "@/lib/sellSignals";
 // summary, never the only place a number appears.
 
 const VERDICT_TONE: Record<Verdict, string> = {
-  switch: "bg-brand-green/15 text-brand-green dark:text-emerald-400",
-  hold: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+  switch: "bg-brand-green/15 text-brand-green-deep dark:text-emerald-400",
+  hold: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
   seed: "bg-black/5 text-black/55 dark:bg-white/10 dark:text-white/60",
 };
 
 const VERDICT_LABEL: Record<Verdict, string> = {
-  switch: "DƏYİŞDİ",
-  hold: "SAXLA",
-  seed: "BAŞLANĞIC",
+  switch: "Dəyişdi",
+  hold: "Saxla",
+  seed: "Başlanğıc",
 };
 
 // Left → right: 3rd, 1st, 2nd — the tallest block sits in the middle and the
@@ -77,23 +74,23 @@ function PodiumBlock({
           backgroundImage: `linear-gradient(to bottom, ${color}24, ${color}08)`,
         }}
       >
-        <span className="num w-full truncate text-center text-xs font-semibold tracking-wide text-black/85 dark:text-white/90 sm:text-sm">
+        <span className="num w-full truncate text-center text-[13px] font-semibold tracking-wide text-black/85 dark:text-white/90 sm:text-sm">
           {pick.symbol}
         </span>
         {/* No dead "—" line while the budget is unset — the score carries
             the block; the amount joins it once there is one. */}
         {showAmount && (
-          <span className="num w-full truncate text-center text-[11px] font-medium text-black/70 dark:text-white/75">
-            <Masked mask="••••" className="text-black/40 dark:text-white/45">
+          <span className="num w-full truncate text-center text-[12px] font-medium text-black/70 dark:text-white/75">
+            <Masked mask="••••" className="text-black/55 dark:text-white/60">
               {formatAzn(pick.amountAzn)}
             </Masked>
           </span>
         )}
         <span
-          className={`num rounded-md px-1.5 py-px text-[10px] font-medium ${scorePill(pick.score)}`}
+          className={`num rounded-md px-1.5 py-px text-[12px] font-medium ${scorePill(pick.score)}`}
           title="Momentum balı"
         >
-          {pick.score.toFixed(1)}
+          {formatGrouped(pick.score, 1)}
         </span>
       </div>
     </div>
@@ -130,14 +127,14 @@ function WeakBlock({ row, slot }: { row: WeakRow; slot: 1 | 2 | 3 }) {
             "linear-gradient(to bottom, rgba(220,38,38,0.14), rgba(220,38,38,0.03))",
         }}
       >
-        <span className="num w-full truncate text-center text-xs font-semibold tracking-wide text-black/85 dark:text-white/90 sm:text-sm">
+        <span className="num w-full truncate text-center text-[13px] font-semibold tracking-wide text-black/85 dark:text-white/90 sm:text-sm">
           {row.symbol}
         </span>
         <span
-          className={`num rounded-md px-1.5 py-px text-[10px] font-medium ${scorePill(row.score)}`}
+          className={`num rounded-md px-1.5 py-px text-[12px] font-medium ${scorePill(row.score)}`}
           title="Momentum balı"
         >
-          {row.score.toFixed(1)}
+          {formatGrouped(row.score, 1)}
         </span>
       </div>
     </div>
@@ -149,15 +146,7 @@ function WeakPodium({ rows }: { rows: WeakRow[] }) {
   // Lowest score = slot 1 (centre, tallest), then 2 right, 3 left.
   const bySlot = new Map<number, WeakRow>(rows.map((r, i) => [i + 1, r]));
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-brand-red/75 dark:text-red-400/75">
-          Zəiflər
-        </span>
-        <span className="num text-[10.5px] text-black/40 dark:text-white/45">
-          ən aşağı {rows.length} bal
-        </span>
-      </div>
+    <div className="flex flex-col gap-4 pt-1">
       <div className="mx-auto w-full max-w-sm">
         <div className="flex items-end gap-1.5 sm:gap-2">
           {PODIUM_ORDER.map((slot) => {
@@ -179,11 +168,11 @@ function WeakPodium({ rows }: { rows: WeakRow[] }) {
             <span className="num shrink-0 text-sm font-semibold tracking-wide text-black/85 dark:text-white/90">
               {row.symbol}
             </span>
-            <span className="min-w-0 truncate text-[11px] text-black/45 dark:text-white/50">
+            <span className="min-w-0 truncate text-[12px] text-black/55 dark:text-white/60">
               {row.name}
             </span>
-            <span className="num ml-auto shrink-0 text-[10px] text-black/40 dark:text-white/45">
-              bal {row.score.toFixed(1)}
+            <span className="num ml-auto shrink-0 text-[12px] text-black/55 dark:text-white/60">
+              bal {formatGrouped(row.score, 1)}
             </span>
           </li>
         ))}
@@ -193,7 +182,7 @@ function WeakPodium({ rows }: { rows: WeakRow[] }) {
 }
 
 const fmtSignedPct = (v: number) =>
-  `${v >= 0 ? "+" : "−"}${Math.abs(v * 100).toFixed(1).replace(".", ",")}%`;
+  `${v >= 0 ? "+" : "−"}${formatGrouped(Math.abs(v) * 100, 1)}%`;
 
 /** İZLƏ rows shown before the expander opens. SAT rows never collapse. */
 const IZLE_VISIBLE = 5;
@@ -208,7 +197,7 @@ function ConditionDot({ state }: { state: boolean | null }) {
       <span
         role="img"
         aria-label="məlumat yoxdur"
-        className="text-[11px] text-black/20 dark:text-white/25"
+        className="text-[12px] text-black/20 dark:text-white/25"
       >
         —
       </span>
@@ -234,7 +223,7 @@ function ProgressDots({ done, total }: { done: number; total: number }) {
     <span
       role="img"
       aria-label={`${filled}/${total} təsdiq`}
-      className="num text-[9px] tracking-[2px] text-brand-red/90 dark:text-red-400/90"
+      className="num text-[10px] tracking-[1px] text-brand-red/90 dark:text-red-400/90"
     >
       {"●".repeat(filled)}
       <span className="text-black/15 dark:text-white/20">
@@ -245,7 +234,7 @@ function ProgressDots({ done, total }: { done: number; total: number }) {
 }
 
 // One matrix row. P&L sits by the name (İsmayıl's "sell for profit" lens)
-// but gates nothing; the ₼ part hides on phones, the % always shows. The
+// but gates nothing; the ₼ line hides on phones, the % always shows. The
 // confirmation track only renders when the core condition is live — a
 // crash-only row is not on a path to SAT and must not imply one.
 function SellRow({ signal }: { signal: SellSignal }) {
@@ -261,7 +250,7 @@ function SellRow({ signal }: { signal: SellSignal }) {
       <td className="py-2 pr-1 align-baseline">
         <span className="flex min-w-0 max-w-full items-baseline gap-1 overflow-hidden sm:gap-1.5">
           {sat && (
-            <span className="num shrink-0 rounded-md bg-brand-red/15 px-1.5 py-px text-[10px] font-bold tracking-wide text-brand-red dark:text-red-400">
+            <span className="num shrink-0 rounded-md bg-brand-red/15 px-1.5 py-px text-[12px] font-bold tracking-wide text-brand-red dark:text-red-400">
               SAT
             </span>
           )}
@@ -274,7 +263,7 @@ function SellRow({ signal }: { signal: SellSignal }) {
           >
             {signal.symbol}
           </span>
-          <span className="hidden min-w-0 shrink-[4] truncate text-[11px] text-black/45 dark:text-white/50 sm:inline">
+          <span className="hidden min-w-0 shrink-[4] truncate text-[12px] text-black/55 dark:text-white/60 sm:inline">
             {signal.name}
           </span>
         </span>
@@ -285,16 +274,10 @@ function SellRow({ signal }: { signal: SellSignal }) {
       >
         {signal.plPct != null && (
           <>
-            {signal.plAzn != null && (
-              <span className="num hidden text-[10.5px] text-black/40 dark:text-white/45 sm:inline">
-                <Masked mask="••••">{formatAzn(signal.plAzn)}</Masked>
-                {" · "}
-              </span>
-            )}
             <span
-              className={`num text-[11px] font-semibold ${
+              className={`num text-[12px] font-semibold ${
                 signal.plPct >= 0
-                  ? "text-brand-green dark:text-emerald-400"
+                  ? "text-brand-green-deep dark:text-emerald-400"
                   : "text-brand-red dark:text-red-400"
               }`}
             >
@@ -302,11 +285,16 @@ function SellRow({ signal }: { signal: SellSignal }) {
                   profit/loss sign with the privacy eye on. */}
               <Masked
                 mask="••••"
-                className="text-black/40 dark:text-white/45"
+                className="text-black/55 dark:text-white/60"
               >
                 {fmtSignedPct(signal.plPct)}
               </Masked>
             </span>
+            {signal.plAzn != null && (
+              <span className="num hidden text-[12px] text-black/55 dark:text-white/60 sm:block">
+                <Masked mask="••••">{formatAzn(signal.plAzn)}</Masked>
+              </span>
+            )}
           </>
         )}
       </td>
@@ -318,7 +306,7 @@ function SellRow({ signal }: { signal: SellSignal }) {
       </td>
       <td className={CELL}>
         {signal.crash && signal.ret4w != null ? (
-          <span className="num text-[10.5px] font-semibold text-amber-600 dark:text-amber-400">
+          <span className="num text-[12px] font-semibold text-amber-700 dark:text-amber-400">
             {fmtSignedPct(signal.ret4w)}
           </span>
         ) : (
@@ -332,7 +320,7 @@ function SellRow({ signal }: { signal: SellSignal }) {
             total={signal.neededPeriods}
           />
         ) : (
-          <span className="text-[11px] text-black/20 dark:text-white/25">—</span>
+          <span className="text-[12px] text-black/20 dark:text-white/25">—</span>
         )}
       </td>
     </tr>
@@ -350,9 +338,9 @@ function SellSignals({
   showAmount: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
-  // Optionally hide-able (İsmayıl's ask) — the header line stays, the
-  // matrix folds; remembered per device.
-  const [open, toggleOpen] = useRememberedOpen("irf-fold-satis");
+  // One line until opened (the counts always show, SAT in red); the choice
+  // is remembered per device.
+  const [open, toggleOpen] = useRememberedOpen("irf-fold-satis", false);
   const sat = sell.signals.filter((s) => s.level === "sat");
   const izle = sell.signals.filter((s) => s.level === "izle");
   const shown = expanded ? izle : izle.slice(0, IZLE_VISIBLE);
@@ -363,27 +351,50 @@ function SellSignals({
   // conflicting Tailwind utilities resolve by stylesheet order, not by
   // className order, and .text-left is emitted before .text-center.
   const TH =
-    "px-0.5 pb-1.5 text-[9px] font-semibold uppercase tracking-[0.08em] text-black/35 dark:text-white/40";
+    "px-0.5 pb-1.5 text-[12px] font-medium text-black/55 dark:text-white/60";
 
   return (
-    <div className="flex flex-col gap-1">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <span className="text-[10px] uppercase tracking-[0.22em] text-brand-red/70 dark:text-red-400/70">
+    <div className="border-t border-[color:var(--glass-border)]">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={toggleOpen}
+        className="flex min-h-[44px] w-full items-center justify-between gap-3 py-2 text-left"
+      >
+        <span className="shrink-0 text-[13px] font-semibold text-black/85 dark:text-white/90">
           Satış siqnalları
         </span>
-        <span className="flex items-center gap-2">
-          {sell.signals.length > 0 && (
-            <span className="num text-[10.5px] text-black/40 dark:text-white/45">
-              {sat.length} SAT · {izle.length} İZLƏ · 200GO altında: {below200}
-            </span>
-          )}
-          <CollapseButton open={open} onClick={toggleOpen} />
+        <span className="flex min-w-0 items-center gap-3 text-right text-[12px] text-black/55 dark:text-white/60">
+          <span className="num">
+            {sell.signals.length === 0 ? (
+              "yoxdur"
+            ) : (
+              <>
+                <span
+                  className={
+                    sat.length > 0
+                      ? "font-semibold text-brand-red dark:text-red-400"
+                      : ""
+                  }
+                >
+                  {sat.length} SAT
+                </span>{" "}
+                · {izle.length} İZLƏ
+              </>
+            )}
+          </span>
+          <FoldChevron className={open ? "rotate-180" : ""} />
         </span>
-      </div>
+      </button>
       <CollapseBody open={open}>
-      <div className="flex flex-col gap-1 pt-1">
+      <div className="flex flex-col gap-2 pb-4">
+      {sell.signals.length > 0 ? (
+        <p className="num text-[12px] text-black/55 dark:text-white/60">
+          200GO altında: {below200} mövqe
+        </p>
+      ) : null}
       {sell.signals.length === 0 ? (
-        <p className="text-[11px] text-black/45 dark:text-white/50">
+        <p className="text-[12px] text-black/55 dark:text-white/60">
           Satış siqnalı yoxdur — bütün mövqelər trend qaydalarına uyğundur.
         </p>
       ) : (
@@ -395,14 +406,13 @@ function SellSignals({
             <thead>
               <tr>
                 <th className={`${TH} text-left`}>Mövqe</th>
-                <th className={`${TH} w-14 text-right sm:w-40`}>M/Z</th>
-                <th className={`${TH} w-7 text-center sm:w-16`}>Trend</th>
-                <th className={`${TH} w-8 text-center sm:w-16`}>
-                  <span className="sm:hidden">Mom.</span>
-                  <span className="hidden sm:inline">Momentum</span>
+                <th className={`${TH} w-14 pr-1 text-right sm:w-24`}>M/Z</th>
+                <th className={`${TH} w-10 text-center sm:w-12`}>Trend</th>
+                <th className={`${TH} w-9 text-center sm:w-12`} title="Momentum">
+                  Mom.
                 </th>
-                <th className={`${TH} w-12 text-center sm:w-16`}>4H</th>
-                <th className={`${TH} w-8 text-center sm:w-16`}>Təsdiq</th>
+                <th className={`${TH} w-12 text-center sm:w-14`}>4H</th>
+                <th className={`${TH} w-11 text-center sm:w-14`}>Təsdiq</th>
               </tr>
             </thead>
             <tbody>
@@ -413,7 +423,7 @@ function SellSignals({
                 <tr>
                   <td
                     colSpan={6}
-                    className="pb-0.5 pt-2.5 text-[9.5px] font-semibold uppercase tracking-[0.14em] text-black/30 dark:text-white/35"
+                    className="pb-0.5 pt-2.5 text-[12px] font-semibold text-black/55 dark:text-white/60"
                   >
                     İzlə{hidden.length > 0 && !expanded ? ` — ən ciddi ${IZLE_VISIBLE}` : ""}
                   </td>
@@ -428,7 +438,7 @@ function SellSignals({
             <button
               type="button"
               onClick={() => setExpanded(!expanded)}
-              className="w-fit text-[11px] text-black/50 transition-colors hover:text-black/80 dark:text-white/55 dark:hover:text-white/85"
+              className="min-h-[32px] w-fit text-left text-[12px] text-black/60 transition-colors hover:text-black/80 dark:text-white/55 dark:hover:text-white/85"
             >
               {expanded ? (
                 "Daha az göstər"
@@ -442,7 +452,7 @@ function SellSignals({
               )}
             </button>
           )}
-          <p className="text-[9.5px] leading-relaxed text-black/35 dark:text-white/40">
+          <p className="text-[12px] leading-relaxed text-black/55 dark:text-white/60">
             ● şərt pozulub · solğun ● qaydasındadır · — məlumat yoxdur. Trend =
             qiymət 200 günlük ortalamaya nisbətən; Momentum = 13 həftəlik gəlir
             mənfi və ya S&P 500-dən geridə; 4H = son 4 həftədə −10%-dən dərin
@@ -450,7 +460,7 @@ function SellSignals({
             pozulanda sayılır, əks halda —.
           </p>
           {excluded.length > 0 && (
-            <p className="text-[11px] leading-relaxed text-black/55 dark:text-white/60">
+            <p className="text-[12px] leading-relaxed text-black/55 dark:text-white/60">
               SAT siqnallı {excluded.join(", ")} bu {sell.rules.noun} alışdan
               çıxarılıb
               {showAmount && satCashAzn > 0 ? (
@@ -488,11 +498,11 @@ function GhostBlock({
       <div
         className={`flex w-full min-w-0 flex-col items-center justify-center gap-1 rounded-t-xl border border-b-0 border-dashed border-brand-red/45 bg-brand-red/5 px-1.5 pb-2 pt-2 ${BLOCK_HEIGHT[3]}`}
       >
-        <span className="text-[10px] font-bold tracking-[0.1em] text-brand-red/85 dark:text-red-400/85">
+        <span className="text-[12px] font-bold text-brand-red/85 dark:text-red-400/85">
           SAT — BOŞ
         </span>
         {showAmount && amountAzn > 0 && (
-          <span className="num w-full truncate text-center text-[10px] text-black/45 dark:text-white/55">
+          <span className="num w-full truncate text-center text-[12px] text-black/45 dark:text-white/55">
             <Masked mask="••••">{formatAzn(amountAzn)}</Masked> nağd qalır
           </span>
         )}
@@ -529,16 +539,16 @@ function CadenceToggle({ cadence }: { cadence: PurchaseCadence }) {
 
   return (
     <span className="inline-flex items-center gap-2">
-      <span className="inline-flex overflow-hidden rounded-lg border border-black/10 dark:border-white/15">
+      <span className="inline-flex overflow-hidden rounded-full border border-black/10 dark:border-white/15">
         {(["weekly", "monthly"] as const).map((c) => (
           <button
             key={c}
             type="button"
             disabled={pending}
             onClick={() => onPick(c)}
-            className={`px-2 py-1 text-[10px] font-medium transition-colors disabled:opacity-50 ${
+            className={`min-h-[32px] px-3 text-[12px] font-medium transition-colors disabled:opacity-50 ${
               c === cadence
-                ? "bg-brand-green/15 text-brand-green dark:text-emerald-400"
+                ? "bg-brand-green/15 text-brand-green-deep dark:text-emerald-400"
                 : "text-black/45 hover:text-black/85 dark:text-white/50 dark:hover:text-white/90"
             }`}
           >
@@ -547,7 +557,7 @@ function CadenceToggle({ cadence }: { cadence: PurchaseCadence }) {
         ))}
       </span>
       {error && (
-        <span className="text-[10px] text-brand-red dark:text-red-400">{error}</span>
+        <span className="text-[12px] text-brand-red dark:text-red-400">{error}</span>
       )}
     </span>
   );
@@ -584,7 +594,7 @@ function BudgetLine({
     return (
       <div className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <label className="text-[11px] text-black/45 dark:text-white/50">
+          <label className="text-[12px] text-black/55 dark:text-white/60">
             {budgetLabel}
           </label>
           <input
@@ -596,12 +606,12 @@ function BudgetLine({
             disabled={pending}
             className="num w-28 rounded-lg border border-black/10 bg-white/60 px-2 py-1 text-sm text-black/85 outline-none focus:border-brand-green/50 focus:ring-1 focus:ring-brand-green/30 dark:border-white/15 dark:bg-white/5 dark:text-white/90"
           />
-          <span className="num text-sm text-black/45 dark:text-white/50">₼</span>
+          <span className="num text-sm text-black/55 dark:text-white/60">₼</span>
           <button
             type="button"
             onClick={onSave}
             disabled={pending}
-            className="rounded-md bg-brand-green px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-brand-green-deep disabled:opacity-50"
+            className="min-h-[32px] rounded-full bg-brand-green-deep px-3.5 text-[12px] font-semibold text-white transition hover:brightness-110 disabled:opacity-50"
           >
             {pending ? "Saxlanılır..." : "Yadda saxla"}
           </button>
@@ -626,7 +636,7 @@ function BudgetLine({
 
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-      <span className="text-[11px] text-black/45 dark:text-white/50">
+      <span className="text-[12px] text-black/55 dark:text-white/60">
         {budgetLabel}
       </span>
       {budgetAzn > 0 ? (
@@ -634,7 +644,7 @@ function BudgetLine({
           <Masked mask="••••">{formatAzn(budgetAzn)}</Masked>
         </span>
       ) : (
-        <span className="text-[11px] text-black/45 dark:text-white/50">
+        <span className="text-[12px] text-black/55 dark:text-white/60">
           təyin edilməyib
         </span>
       )}
@@ -642,7 +652,7 @@ function BudgetLine({
         <button
           type="button"
           onClick={() => setEditing(true)}
-          className="text-[11px] uppercase tracking-[0.18em] text-brand-green transition-colors hover:text-brand-green-deep dark:text-emerald-400"
+          className="min-h-[32px] text-[12px] font-semibold text-brand-green-deep transition hover:opacity-75 dark:text-emerald-400"
         >
           {budgetAzn > 0 ? "Redaktə et" : "Təyin et"}
         </button>
@@ -666,7 +676,7 @@ export function BuyTicketPodium({
 }) {
   const { picks, advice, budgetAzn, unallocatedAzn } = ticket;
   if (picks.length === 0 && (sell == null || sell.signals.length === 0)) {
-    return <div className="text-black/45 dark:text-white/50">Məlumat yoxdur.</div>;
+    return <div className="text-black/55 dark:text-white/60">Məlumat yoxdur.</div>;
   }
 
   const showAmount = budgetAzn > 0;
@@ -714,13 +724,13 @@ export function BuyTicketPodium({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="text-[11px] uppercase tracking-[0.16em] text-brand-green/80 sm:text-[14px] sm:tracking-[0.22em]">
+        <h2 className="card-label">
           {advice.cadence === "monthly"
-            ? "Aylıq Alış Bileti"
-            : "Həftəlik Alış Bileti"}
-        </div>
+            ? "Aylıq alış bileti"
+            : "Həftəlik alış bileti"}
+        </h2>
         <span
-          className={`num rounded-md px-2 py-0.5 text-[11px] font-semibold tracking-wide ${VERDICT_TONE[advice.verdict]}`}
+          className={`num rounded-md px-2 py-0.5 text-[12px] font-semibold tracking-wide ${VERDICT_TONE[advice.verdict]}`}
         >
           {VERDICT_LABEL[advice.verdict]}
         </span>
@@ -732,22 +742,13 @@ export function BuyTicketPodium({
         cadence={advice.cadence}
       />
 
-      {/* Alış on the left, Zəiflər on the right (stacked on phones) — the
-          two ends of the same board side by side. */}
-      <div className={`grid gap-6 ${weakest.length > 0 ? "sm:grid-cols-2" : ""}`}>
-      <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.2em] text-brand-green/75 dark:text-emerald-400/75">
-          Alış
-        </span>
-        <span className="num text-[10.5px] text-black/40 dark:text-white/45">
-          {ticket.boardSize} mövqedən ilk {ticketSize}
-          {ghostCount > 0 ? ` · ${ghostCount} slot SAT-la bağlı` : ""}
-        </span>
-      </div>
+      <p className="num -mb-1 text-[12px] text-black/55 dark:text-white/60">
+        {ticket.boardSize} mövqedən ilk {ticketSize}
+        {ghostCount > 0 ? ` · ${ghostCount} slot SAT-la bağlı` : ""}
+      </p>
 
       {picks.length === 0 ? (
-        <p className="text-[11px] leading-relaxed text-black/55 dark:text-white/60">
+        <p className="text-[12px] leading-relaxed text-black/55 dark:text-white/60">
           Bu {advice.rules.noun} üçün alış tövsiyəsi yoxdur — bütün seçimlər
           satış siqnalı altındadır.
         </p>
@@ -787,38 +788,34 @@ export function BuyTicketPodium({
             <span className="num shrink-0 text-sm font-semibold tracking-wide text-black/85 dark:text-white/90">
               {pick.symbol}
             </span>
-            <span className="min-w-0 truncate text-[11px] text-black/45 dark:text-white/50">
+            <span className="min-w-0 truncate text-[12px] text-black/55 dark:text-white/60">
               {pick.name}
             </span>
             {showAmount && (
-              <span className="num shrink-0 text-[11px] font-medium text-black/70 dark:text-white/75">
+              <span className="num shrink-0 text-[12px] font-medium text-black/70 dark:text-white/75">
                 <Masked mask="••••">{formatAzn(pick.amountAzn)}</Masked>
               </span>
             )}
             {showAmount && pick.shares != null && (
-              <span className="num shrink-0 text-[11px] text-black/45 dark:text-white/50">
+              <span className="num shrink-0 text-[12px] text-black/55 dark:text-white/60">
                 <Masked mask="••••">
                   {`≈${formatGroupedTrim(pick.shares, 4)} pay`}
                 </Masked>
               </span>
             )}
-            <span className="num ml-auto shrink-0 text-[10px] text-black/40 dark:text-white/45">
+            <span className="num ml-auto shrink-0 text-[12px] text-black/55 dark:text-white/60">
               {pick.why.join(" · ")}
             </span>
           </li>
         ))}
       </ul>
 
-      </div>
-      {weakest.length > 0 ? <WeakPodium rows={weakest} /> : null}
-      </div>
-
       {/* One fragility note instead of a chip on every row. Careful copy:
           closeCall marks a pick near its board NEIGHBOUR — possibly an
           unadvised challenger — so "the picks are close to each other" would
           be a false claim. */}
       {picks.some((p) => p.closeCall) && (
-        <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-amber-500/40 px-2.5 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+        <span className="w-fit rounded-xl border border-amber-500/40 px-3 py-1 text-[12px] leading-relaxed font-medium text-amber-700 dark:text-amber-400">
           yaxın nəticə — ən azı bir seçim rəqibindən {CLOSE_CALL_GAP} baldan az
           fərqlənir, sıralama kövrəkdir
         </span>
@@ -828,36 +825,40 @@ export function BuyTicketPodium({
           this line keeps only the short-board share, so the two never
           mis-attribute each other's amount. */}
       {shortBoardCashAzn > 0 && showAmount && (
-        <div className="num text-[11px] text-black/45 dark:text-white/50">
+        <div className="num text-[12px] text-black/55 dark:text-white/60">
           <Masked mask="••••">{formatAzn(shortBoardCashAzn)}</Masked>{" "}
           bölüşdürülməyib
         </div>
       )}
 
-      {sell != null && (
-        <SellSignals
-          sell={sell}
-          satCashAzn={satCashAzn}
-          showAmount={showAmount}
-        />
-      )}
+      <p className="text-[13px] leading-relaxed text-black/60 dark:text-white/65">
+        {verdictSummary(advice)}
+      </p>
 
-      <div className="flex flex-col gap-1">
-        <p className="text-[11px] leading-relaxed text-black/55 dark:text-white/60">
-          {verdictSummary(advice)}
-        </p>
-        {/* The methodology folds away — the card is a decision surface, the
-            rules are reference. The disclaimer never folds. */}
-        <details className="group">
-          {/* [&::-webkit-details-marker]:hidden — list-none alone leaves the
-              native triangle in older Safari, doubling the chevron. */}
-          <summary className="cursor-pointer list-none text-[10.5px] text-black/40 transition-colors hover:text-black/70 dark:text-white/45 dark:hover:text-white/75 [&::-webkit-details-marker]:hidden">
-            <span className="mr-1 inline-block transition-transform group-open:rotate-90">
-              ▸
-            </span>
-            Qaydalar və metodologiya
-          </summary>
-          <p className="mt-1.5 text-[10px] leading-relaxed text-black/40 dark:text-white/45">
+      {/* The rest is one line each until opened — the card is a decision
+          surface, these are its background. The disclaimer never folds. */}
+      <div className="flex flex-col">
+        {sell != null && (
+          <SellSignals
+            sell={sell}
+            satCashAzn={satCashAzn}
+            showAmount={showAmount}
+          />
+        )}
+        {weakest.length > 0 ? (
+          <FoldRow
+            title="Zəiflər"
+            aside={
+              <span className="num">
+                {weakest.map((w) => w.symbol).join(", ")}
+              </span>
+            }
+          >
+            <WeakPodium rows={weakest} />
+          </FoldRow>
+        ) : null}
+        <FoldRow title="Qaydalar və metodologiya">
+          <p className="text-[12px] leading-relaxed text-black/60 dark:text-white/65">
             Büdcə seçimlər arasında bərabər bölünür.{" "}
             {advice.rules.needed === 1
               ? `Seçim yalnız yeni namizəd ötən ayın ortalamasında ən azı ${formatGroupedTrim(advice.leadThreshold, 1)} bal öndə olanda dəyişir`
@@ -873,11 +874,11 @@ export function BuyTicketPodium({
               : ""}
             {advice.periodsTracked} {advice.rules.adjective} məlumat əsasında.
           </p>
-        </details>
-        <p className="text-[9.5px] text-black/35 dark:text-white/40">
-          İlkin hesablama, investisiya məsləhəti deyil.
-        </p>
+        </FoldRow>
       </div>
+      <p className="text-[12px] text-black/55 dark:text-white/60">
+        İlkin hesablama, investisiya məsləhəti deyil.
+      </p>
     </div>
   );
 }

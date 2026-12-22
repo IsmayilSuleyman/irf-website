@@ -4,8 +4,7 @@ import { SPARK_RANGES, type SparkRange } from "@/lib/sparkRanges";
 
 // The row sparklines' window picker (Günlük / Yarımillik / İllik) — the
 // CurrencyToggle pill recipe from AllocationList, so it reads as a sibling
-// of the ₼/$ toggles beside it. Callers pin it above the sparkline column
-// with RowSpark's ABOVE_SPARK.
+// of the ₼/$ toggles beside it in the Görünüş panel.
 export function SparkRangeToggle({
   value,
   onChange,
@@ -28,9 +27,9 @@ export function SparkRangeToggle({
           title={r.title}
           // One weight for every state (unlike the single-glyph currency
           // pills): a bolder active word would widen and nudge the group.
-          className={`whitespace-nowrap rounded-full px-1.5 py-px text-[10px] font-medium tracking-wide transition ${
+          className={`whitespace-nowrap min-h-[28px] rounded-full px-2.5 text-[12px] font-medium transition ${
             value === r.key
-              ? "bg-brand-green/15 text-brand-green dark:text-emerald-400"
+              ? "bg-brand-green/15 text-brand-green-deep dark:text-emerald-400"
               : "text-black/45 hover:text-black/70 dark:text-white/50 dark:hover:text-white/75"
           }`}
         >

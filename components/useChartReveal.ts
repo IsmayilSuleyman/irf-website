@@ -84,7 +84,9 @@ export function useChartReveal(playKey: string) {
         if (pts.length < 2) {
           // recharts draws only after it has measured its container.
           const curve = (cls: string) =>
-            box.querySelector<SVGPathElement>(`.${cls} .recharts-line-curve`);
+            box.querySelector<SVGPathElement>(
+              `.${cls} .recharts-line-curve, .${cls} .recharts-area-curve`,
+            );
           pts = samplePath(curve(REVEAL_LINE), SAMPLES);
           if (rect && pts.length > 1) {
             pts = pts.concat(samplePath(curve(REVEAL_LIVE), 1));

@@ -1,4 +1,4 @@
-import { formatAzn } from "@/lib/portfolio";
+import { formatAzn, formatGrouped } from "@/lib/portfolio";
 import { SectorIcon } from "@/components/SectorIcon";
 
 type SectorRow = {
@@ -12,10 +12,10 @@ export function SectorBreakdown({ rows }: { rows: SectorRow[] }) {
   if (!rows || rows.length === 0) return null;
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="text-[11px] uppercase tracking-[0.16em] text-brand-green/80 sm:text-[14px] sm:tracking-[0.22em]">
+    <div className="flex flex-col gap-1">
+      <h3 className="text-[13px] font-semibold text-black/85 dark:text-white/90">
         Sektor bölgüsü
-      </div>
+      </h3>
       <ul className="flex flex-col divide-y divide-[color:var(--glass-border)]">
         {rows.map((r) => (
           <li
@@ -36,12 +36,12 @@ export function SectorBreakdown({ rows }: { rows: SectorRow[] }) {
               >
                 <SectorIcon sector={r.sector} className="h-3.5 w-3.5" />
               </span>
-              <span className="truncate text-sm text-black/85 dark:text-white/90">{r.sector}</span>
+              <span className="truncate text-[13px] text-black/85 dark:text-white/90">{r.sector}</span>
             </div>
-            <div className="num shrink-0 text-sm text-black/70 dark:text-white/75">
+            <div className="num shrink-0 text-[13px] text-black/70 dark:text-white/75">
               {formatAzn(r.valueAzn)}
-              <span className="ml-2 text-black/45 dark:text-white/50">
-                {(r.percent * 100).toFixed(1)}%
+              <span className="ml-2 text-black/55 dark:text-white/60">
+                {formatGrouped(r.percent * 100, 1)}%
               </span>
             </div>
           </li>

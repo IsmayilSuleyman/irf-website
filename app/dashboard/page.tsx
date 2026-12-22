@@ -102,8 +102,8 @@ import {
 import {
   AlphaCompare,
   HealthGauge,
-  PortfolioCarousel,
-} from "@/components/PortfolioCarousel";
+  PortfolioAnalysis,
+} from "@/components/PortfolioAnalysis";
 import {
   currentBakuMonthKey,
   currentBakuWeekStart,
@@ -1042,14 +1042,14 @@ export default async function DashboardPage({
           <>
             {/* Fund hero grid. Desktop: the figure with its status chips and
                 Günün icmalı under it in the left two-thirds, Pay sahibləri on
-                the right, the value chart across the full row below. Phones
-                stack in İsmayıl's order — figure → chart → icmal → holders:
-                explicit grid placement from lg, `order` below it. */}
+                the right. Phones stack them in that order. The value chart
+                closes the page (İsmayıl, 2026-12: no graph up front on every
+                screen). */}
             <MotionSection
               delay={0.05}
               className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:items-start"
             >
-              <div className="order-1 flex flex-col gap-5 lg:col-span-2 lg:col-start-1 lg:row-start-1">
+              <div className="flex flex-col gap-5 lg:col-span-2 lg:col-start-1 lg:row-start-1">
                 <HeroPrice
                   variant="fund"
                   showGreeting={false}
@@ -1087,27 +1087,9 @@ export default async function DashboardPage({
                   ) : null}
                 </div>
               </div>
-              {/* The fund's own value chart — the minutely snapshot series
-                  over the last day / week / month (exactly what the hero
-                  showed at every minute) plus the long windows from the
-                  recorded pay prices. */}
-              <div className="order-2 lg:col-span-3 lg:col-start-1 lg:row-start-3">
-                <FundValueChart
-                  tiers={
-                    minuteSeries
-                      ? {
-                          day: minuteSeries.day.fund,
-                          week: minuteSeries.week.fund,
-                          month: minuteSeries.month.fund,
-                        }
-                      : { day: [], week: [], month: [] }
-                  }
-                  daily={fundDailyHistory}
-                />
-              </div>
               {/* Günün icmalı — auto-written from the figures above, on the
                   news plate. */}
-              <div className="order-3 lg:col-span-2 lg:col-start-1 lg:row-start-2">
+              <div className="lg:col-span-2 lg:col-start-1 lg:row-start-2">
                 <DailySummaryCard
                   dateLabel={dateLabel}
                   valueAzn={fund.totalCapital + liveDeltaFundAzn}
@@ -1125,7 +1107,7 @@ export default async function DashboardPage({
                   }
                 />
               </div>
-              <div className="order-4 lg:col-start-3 lg:row-span-2 lg:row-start-1">
+              <div className="lg:col-start-3 lg:row-span-2 lg:row-start-1">
                 {/* Each holder's row carries their slice of the live delta
                     (delta distributes per pay, so percent-of-fund is the
                     right weight) — the rows keep summing to the hero. The
@@ -1143,6 +1125,32 @@ export default async function DashboardPage({
                 />
               </div>
             </MotionSection>
+
+            {/* The page is long: jump straight to a card. */}
+            <nav
+              aria-label="Bölmələr"
+              className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 sm:mx-0 sm:px-0"
+            >
+              {[
+                holdings.length > 0 && { id: "portfel", label: "Fond portfeli" },
+                holdings.length > 0 && {
+                  id: "siyaset",
+                  label: "İnvestisiya siyasəti",
+                },
+                ticket.picks.length > 0 && { id: "bilet", label: "Alış bileti" },
+                { id: "tarixce", label: "Dəyər tarixçəsi" },
+              ].map((s) =>
+                s ? (
+                  <a
+                    key={s.id}
+                    href={`#${s.id}`}
+                    className="inline-flex min-h-[32px] shrink-0 items-center rounded-full border border-black/10 px-3.5 text-[12px] font-medium text-black/70 transition hover:border-brand-green hover:text-brand-green-deep dark:border-white/15 dark:text-white/75 dark:hover:text-emerald-400"
+                  >
+                    {s.label}
+                  </a>
+                ) : null,
+              )}
+            </nav>
 
             {/* Fond portfeli — fund view only (İsmayıl's call: the personal
                 view stays a personal statement; everything fund-wide lives
@@ -1226,11 +1234,9 @@ export default async function DashboardPage({
 
               return (
                 <MotionSection id="portfel" delay={0.15} className="scroll-mt-24">
-                  <div className="glass p-6 flex flex-col gap-6">
+                  <div className="glass flex flex-col gap-4 p-4 sm:p-6">
                     <div className="flex items-center justify-between gap-3">
-                      <div className="text-[11px] uppercase tracking-[0.16em] text-brand-green/80 sm:text-[14px] sm:tracking-[0.22em]">
-                        Fond Portfeli
-                      </div>
+                      <h2 className="card-label">Fond portfeli</h2>
                       <RefreshButton />
                     </div>
                     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
@@ -1276,12 +1282,12 @@ export default async function DashboardPage({
                         />
                       </div>
                       <div className="lg:col-span-1 flex flex-col gap-6">
-                        {/* Pie slot carousel: sector pie ⟷ health gauge ⟷ vs SPY. */}
-                        <PortfolioCarousel
-                          slides={[
+                        {/* Sector pie, momentum strength, vs S&P 500, signals. */}
+                        <PortfolioAnalysis
+                          views={[
                             {
                               key: "pie",
-                              label: "Sektor dairəsi",
+                              label: "Bölgü",
                               content: (
                                 <PortfolioPie
                                   sectors={sectorSlices}
@@ -1293,7 +1299,7 @@ export default async function DashboardPage({
                               ? [
                                   {
                                     key: "health",
-                                    label: "Portfelin momentum gücü",
+                                    label: "Güc",
                                     content: (
                                       <HealthGauge
                                         health={momentumDefault.health}
@@ -1306,7 +1312,7 @@ export default async function DashboardPage({
                               ? [
                                   {
                                     key: "alpha",
-                                    label: "S&P 500 ilə müqayisə (13 həftə)",
+                                    label: "S&P",
                                     content: (
                                       <AlphaCompare
                                         portfolioRet={portfolio13w}
@@ -1318,7 +1324,7 @@ export default async function DashboardPage({
                               : []),
                             {
                               key: "signals",
-                              label: "Bazar siqnalları",
+                              label: "Siqnal",
                               content: (
                                 <MarketSignalsPanel
                                   report={policyReport}
@@ -1336,31 +1342,63 @@ export default async function DashboardPage({
               );
             })()}
 
-            {/* İnvestisiya siyasəti — sleeve allocation vs the written policy,
-                unwind schedule and the dip-buying trigger. Hide-able. */}
-            {holdings.length > 0 && (
-              <MotionSection id="siyaset" delay={0.16} className="scroll-mt-24">
-                <InvestmentPolicyCard
-                  report={policyReport}
-                  signals={marketSignals}
-                />
-              </MotionSection>
-            )}
-
-            {/* Alış bileti with the Zəiflər podium beside it; the sell
-                matrix below folds away. */}
-            {ticket.picks.length > 0 && (
-              <MotionSection id="bilet" delay={0.17} className="scroll-mt-24">
-                <div className="glass p-6">
-                  <BuyTicketPodium
-                    ticket={ticket}
-                    sell={sellState}
-                    canEdit={isAdmin}
-                    weakest={weakest}
+            {/* İnvestisiya siyasəti (sleeves vs the written policy) and Alış
+                bileti side by side on desktop; their detail folds away. */}
+            <div
+              className={`grid grid-cols-1 gap-6 lg:items-start ${
+                holdings.length > 0 && ticket.picks.length > 0
+                  ? "lg:grid-cols-2"
+                  : ""
+              }`}
+            >
+              {holdings.length > 0 && (
+                <MotionSection
+                  id="siyaset"
+                  delay={0.16}
+                  className="min-w-0 scroll-mt-24"
+                >
+                  <InvestmentPolicyCard
+                    report={policyReport}
+                    signals={marketSignals}
                   />
-                </div>
-              </MotionSection>
-            )}
+                </MotionSection>
+              )}
+              {ticket.picks.length > 0 && (
+                <MotionSection
+                  id="bilet"
+                  delay={0.17}
+                  className="min-w-0 scroll-mt-24"
+                >
+                  <div className="glass p-4 sm:p-6">
+                    <BuyTicketPodium
+                      ticket={ticket}
+                      sell={sellState}
+                      canEdit={isAdmin}
+                      weakest={weakest}
+                    />
+                  </div>
+                </MotionSection>
+              )}
+            </div>
+
+            {/* The fund's own value chart — the minutely snapshot series over
+                the last day / week / month (exactly what the hero showed at
+                every minute) plus the long windows from the recorded pay
+                prices. */}
+            <MotionSection id="tarixce" delay={0.18} className="scroll-mt-24">
+              <FundValueChart
+                tiers={
+                  minuteSeries
+                    ? {
+                        day: minuteSeries.day.fund,
+                        week: minuteSeries.week.fund,
+                        month: minuteSeries.month.fund,
+                      }
+                    : { day: [], week: [], month: [] }
+                }
+                daily={fundDailyHistory}
+              />
+            </MotionSection>
           </>
         ) : (
           /* Personal view. Desktop: a main column (Tarixçə, Aktivlərim,

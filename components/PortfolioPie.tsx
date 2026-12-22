@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Cell, Pie, PieChart, ResponsiveContainer, Sector } from "recharts";
-import { formatAzn } from "@/lib/portfolio";
+import { formatAzn, formatGrouped } from "@/lib/portfolio";
 import { SectorIcon } from "@/components/SectorIcon";
 
 // Slices carry a sector name so the center readout can show the sector glyph
@@ -29,7 +29,7 @@ export function PortfolioPie({
 
   if (!stocks || stocks.length === 0) {
     return (
-      <div className="flex h-72 items-center justify-center text-black/45 dark:text-white/50">
+      <div className="flex h-72 items-center justify-center text-black/55 dark:text-white/60">
         Məlumat yoxdur.
       </div>
     );
@@ -117,21 +117,21 @@ export function PortfolioPie({
                 className="h-3.5 w-3.5"
               />
             </span>
-            <span className="max-w-[7.5rem] truncate text-[11px] text-black/60 dark:text-white/65">
+            <span className="max-w-[7.5rem] truncate text-[12px] text-black/60 dark:text-white/65">
               {activeSlice.name}
             </span>
             <span className="num text-sm font-semibold text-black/85 dark:text-white/90">
               {formatAzn(activeSlice.value)}
             </span>
             {total > 0 && (
-              <span className="num text-[10px] text-black/45 dark:text-white/50">
-                {((activeSlice.value / total) * 100).toFixed(1)}%
+              <span className="num text-[12px] text-black/55 dark:text-white/60">
+                {formatGrouped((activeSlice.value / total) * 100, 1)}%
               </span>
             )}
           </>
         ) : (
           <>
-            <span className="text-[9px] uppercase tracking-[0.22em] text-black/45 dark:text-white/50">
+            <span className="text-[12px] text-black/55 dark:text-white/60">
               Ümumi
             </span>
             <span className="num text-base font-semibold text-black/85 dark:text-white/90">

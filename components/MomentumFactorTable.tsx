@@ -6,7 +6,7 @@ import {
   type MomentumWeights,
   type ScoredItem,
 } from "@/lib/momentum";
-import { formatUsd } from "@/lib/portfolio";
+import { formatGrouped, formatUsd } from "@/lib/portfolio";
 
 // Momentum factor UI shared bits: the Fond Portfeli drill-down cards plus
 // the factor/label/tone constants they build on.
@@ -26,14 +26,14 @@ export const FACTORS: {
 ];
 
 export const fmtPct = (v: number) =>
-  `${v > 0 ? "+" : ""}${(v * 100).toFixed(1)}%`;
+  `${v > 0 ? "+" : v < 0 ? "−" : ""}${formatGrouped(Math.abs(v) * 100, 1)}%`;
 
 /** Pill classes (tinted bg + text) for a score chip: green ≥66, amber ≥33,
  *  red below. */
 export function scorePill(score: number): string {
   if (score >= 66)
-    return "bg-brand-green/15 text-brand-green dark:text-emerald-400";
-  if (score >= 33) return "bg-amber-500/15 text-amber-600 dark:text-amber-400";
+    return "bg-brand-green/15 text-brand-green-deep dark:text-emerald-400";
+  if (score >= 33) return "bg-amber-500/15 text-amber-700 dark:text-amber-400";
   return "bg-brand-red/15 text-brand-red dark:text-red-400";
 }
 
@@ -80,14 +80,14 @@ function ValuePill({
 }) {
   const cls =
     tone === "up"
-      ? "border-transparent bg-brand-green/15 text-brand-green dark:text-emerald-400"
+      ? "border-transparent bg-brand-green/15 text-brand-green-deep dark:text-emerald-400"
       : tone === "down"
         ? "border-transparent bg-brand-red/15 text-brand-red dark:text-red-400"
         : "border-transparent bg-black/5 text-black/45 dark:bg-white/10 dark:text-white/50";
   return (
     <span
       title={title}
-      className={`num inline-flex min-w-[3.6rem] justify-center rounded-md border px-1.5 py-0.5 text-[10px] font-medium ${cls}`}
+      className={`num inline-flex min-w-[4rem] justify-center rounded-md border px-1.5 py-0.5 text-[12px] font-medium ${cls}`}
     >
       {children}
     </span>
@@ -110,7 +110,7 @@ export function MomentumFactorRows({
   row: ScoredItem;
   className?: string;
 }) {
-  const LABEL = "text-[11px] text-black/45 dark:text-white/50";
+  const LABEL = "text-[12px] text-black/55 dark:text-white/60";
 
   return (
     <div

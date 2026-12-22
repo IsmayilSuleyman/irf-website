@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { formatAzn, formatPct } from "@/lib/portfolio";
+import { formatAzn, formatGrouped } from "@/lib/portfolio";
 import { initialsOf, toTitleCaseAz } from "@/lib/user";
 import { Masked } from "@/components/Masked";
 import { IsmayilBankMark } from "@/components/IsmayilBankLogo";
@@ -34,7 +34,7 @@ function Avatar({ name, url }: { name: string; url?: string | null }) {
   return (
     <span
       aria-hidden
-      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-green/10 text-[9px] font-bold tracking-[0.04em] text-brand-green dark:bg-emerald-400/10 dark:text-emerald-400"
+      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-green/10 text-[10px] font-bold text-brand-green dark:bg-emerald-400/10 dark:text-emerald-400"
     >
       {initialsOf(name)}
     </span>
@@ -56,7 +56,7 @@ function HolderRow({
     <div className="flex items-center justify-between gap-3 py-1.5">
       <span className="flex min-w-0 items-center gap-2.5">
         <Avatar name={name} url={avatarUrl} />
-        <span className="min-w-0 truncate text-black/70 dark:text-white/75">
+        <span className="min-w-0 leading-snug text-black/85 dark:text-white/90">
           {toTitleCaseAz(name)}
         </span>
       </span>
@@ -64,8 +64,8 @@ function HolderRow({
         <span className="num font-medium text-black dark:text-white/90">
           <Masked>{formatAzn(valueAzn)}</Masked>
         </span>
-        <span className="num w-12 text-right text-[10px] text-black/45 dark:text-white/50">
-          <Masked mask="••">{formatPct(pct)}</Masked>
+        <span className="num w-[52px] text-right text-[12px] text-black/55 dark:text-white/60">
+          <Masked mask="••">{`${formatGrouped(pct * 100, 2)}%`}</Masked>
         </span>
       </span>
     </div>
@@ -95,12 +95,10 @@ export function ShareholdersList({
   const assetTotal = assetRows.reduce((s, h) => s + h.valueAzn, 0);
 
   return (
-    <div className="glass flex flex-col gap-2.5 p-4">
-      <div className="text-[11px] uppercase tracking-[0.16em] text-brand-green/80 sm:text-[14px] sm:tracking-[0.22em]">
-        Pay sahibləri
-      </div>
+    <div className="glass flex flex-col gap-2.5 p-4 sm:p-6 lg:p-5">
+      <h2 className="card-label">Pay sahibləri</h2>
       {sorted.length === 0 ? (
-        <div className="text-[13px] text-black/45 dark:text-white/50">
+        <div className="text-[13px] text-black/55 dark:text-white/60">
           Sahib yoxdur.
         </div>
       ) : (
@@ -123,9 +121,9 @@ export function ShareholdersList({
             type="button"
             onClick={() => setOthersOpen((o) => !o)}
             aria-expanded={othersOpen}
-            className="flex w-full items-center justify-between gap-3 text-left"
+            className="flex min-h-[36px] w-full items-center justify-between gap-3 text-left"
           >
-            <span className="text-[10px] uppercase tracking-[0.16em] text-brand-green/80 sm:text-[11px]">
+            <span className="text-[13px] font-semibold text-black/85 dark:text-white/90">
               Digər aktivlər sahibləri · {assetRows.length}
             </span>
             <svg
@@ -152,7 +150,7 @@ export function ShareholdersList({
                 />
               ))}
             </div>
-            <p className="mt-2 flex items-center gap-1.5 text-[10px] leading-relaxed text-black/45 dark:text-white/50">
+            <p className="mt-2 flex items-center gap-1.5 text-[12px] leading-relaxed text-black/55 dark:text-white/60">
               <IsmayilBankMark size={13} />
               Məlumat İsmayılBank tərəfindən təqdim olunur.
             </p>

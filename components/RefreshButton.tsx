@@ -23,7 +23,7 @@ export function RefreshButton() {
       onClick={handleRefresh}
       disabled={isPending}
       title="Məlumatı yenilə"
-      className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.18em] text-brand-green/60 hover:text-brand-green dark:hover:text-emerald-400 transition-colors disabled:opacity-40"
+      className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-black/10 px-3 text-[12px] font-medium text-black/60 transition hover:text-black/85 disabled:opacity-40 dark:border-white/15 dark:text-white/65 dark:hover:text-white/90"
     >
       <svg
         xmlns="http://www.w3.org/2000/svg"

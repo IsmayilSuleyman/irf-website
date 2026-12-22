@@ -10,16 +10,14 @@ export function PriceBadge({
   bid: number;
 }) {
   return (
-    <div className="glass flex flex-col gap-2 p-6">
-      <div className="text-[11px] uppercase tracking-[0.16em] text-brand-green/80 sm:text-[14px] sm:tracking-[0.22em]">
-        1 payın qiyməti
-      </div>
-      <div className="flex flex-col gap-1 text-sm">
+    <section className="glass flex flex-col gap-2.5 p-4 sm:p-6">
+      <h2 className="card-label">1 payın qiyməti</h2>
+      <dl className="flex flex-col gap-1 text-sm">
         <Row label="Alış" value={ask} />
         <Row label="Hazırki" value={current} bold />
         <Row label="Satış" value={bid} />
-      </div>
-    </div>
+      </dl>
+    </section>
   );
 }
 
@@ -34,14 +32,18 @@ function Row({
 }) {
   return (
     <div className="flex items-baseline justify-between gap-6">
-      <span className="text-black/55 dark:text-white/60">{label}</span>
-      <span className={`num text-black dark:text-white/90 ${bold ? "font-bold" : ""}`}>
+      <dt className="text-black/60 dark:text-white/65">{label}</dt>
+      <dd
+        className={`num text-black/85 dark:text-white/90 ${
+          bold ? "text-lg font-bold" : "font-medium"
+        }`}
+      >
         {value != null ? (
-          <Odometer value={value} fractionDigits={2} suffix=" ₼" />
+          <Odometer value={value} fractionDigits={2} suffix={"\u00a0₼"} />
         ) : (
           "—"
         )}
-      </span>
+      </dd>
     </div>
   );
 }
