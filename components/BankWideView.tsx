@@ -1,3 +1,4 @@
+import { FoldCard, FoldRow } from "@/components/FoldCard";
 import Link from "next/link";
 import { formatAzn, formatGrouped, formatGroupedTrim } from "@/lib/portfolio";
 import { formatBakuDate } from "@/lib/user";
@@ -59,7 +60,7 @@ function TileTrend({ values, id }: { values: number[]; id: string }) {
   return (
     <span
       aria-hidden
-      className="pointer-events-none absolute inset-x-2 bottom-1 h-8 text-bank-blue dark:text-blue-400"
+      className="pointer-events-none absolute inset-x-2 bottom-0 h-4 text-bank-blue sm:inset-x-auto sm:bottom-auto sm:right-3 sm:top-3 sm:h-7 sm:w-[36%] dark:text-blue-400"
     >
       <svg viewBox="0 0 100 26" preserveAspectRatio="none" className="h-full w-full">
         <defs>
@@ -101,12 +102,12 @@ function StatTile({
   sparkId?: string;
 }) {
   return (
-    <div className="relative min-w-[8.5rem] flex-1 basis-[calc(50%-0.75rem)] overflow-hidden rounded-card border border-black/10 dark:border-white/10 bg-white/80 dark:bg-white/5 px-4 py-3.5 sm:basis-0">
+    <div className="relative min-w-[8.5rem] flex-1 basis-[calc(50%-0.75rem)] overflow-hidden rounded-[14px] border border-black/10 bg-white/50 px-3.5 py-3 dark:border-white/10 dark:bg-white/[0.04] sm:basis-[calc(33%-0.75rem)]">
       {spark && spark.length >= 2 && sparkId ? (
         <TileTrend values={spark} id={sparkId} />
       ) : null}
       <div className="relative">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-black/45 dark:text-white/50">
+        <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
           {label}
         </p>
         <p
@@ -117,7 +118,7 @@ function StatTile({
           {value}
         </p>
         {hint ? (
-          <p className="mt-1 text-[10px] leading-[1.4] text-black/40 dark:text-white/45">
+          <p className="mt-1 text-[12px] leading-[1.4] text-black/55 dark:text-white/60">
             {hint}
           </p>
         ) : null}
@@ -159,13 +160,13 @@ function PersonRow({
       : amountTone === "neg"
         ? "text-status-late dark:text-rose-400"
         : amountTone === "muted"
-          ? "text-black/45 dark:text-white/50"
+          ? "text-black/55 dark:text-white/60"
           : "text-ink dark:text-white/90";
 
   const displayName = azTitleCase(name);
 
   return (
-    <div className="flex items-center gap-3 px-5 py-3">
+    <div className="flex items-center gap-3 py-3">
       <span
         aria-hidden
         className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-bank-blue-soft dark:bg-bank-blue/15 text-[12px] font-semibold text-bank-blue dark:text-blue-400"
@@ -173,18 +174,18 @@ function PersonRow({
         {displayName.charAt(0)}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-ink dark:text-white/90">
+        <p className="break-words text-sm font-medium text-ink dark:text-white/90">
           {displayName}
         </p>
         {secondary ? (
-          <p className="mt-0.5 truncate text-[11px] text-black/45 dark:text-white/50">
+          <p className="mt-0.5 text-[12px] text-black/55 dark:text-white/60">
             {secondary}
           </p>
         ) : null}
       </div>
       {pill ? (
         <span
-          className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${pillClass}`}
+          className={`inline-flex shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-semibold ${pillClass}`}
         >
           {pill.text}
         </span>
@@ -201,37 +202,37 @@ function ListSection({
   title,
   headerRight,
   empty,
+  defaultOpen = false,
   children,
 }: {
   label: string;
   title: string;
   headerRight?: React.ReactNode;
   empty?: string;
+  defaultOpen?: boolean;
   children?: React.ReactNode;
 }) {
   return (
-    <section className="rounded-hero border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10">
-      <header className="flex items-center justify-between gap-4 px-5 py-4 sm:px-6">
-        <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+    <FoldCard
+      title={
+        <>
+          {title}
+          <span className="block text-[12px] font-medium normal-case tracking-normal text-black/55 dark:text-white/60">
             {label}
-          </p>
-          <h2 className="mt-1 truncate text-[15px] font-semibold tracking-[-0.02em] text-ink dark:text-white/90">
-            {title}
-          </h2>
-        </div>
-        {headerRight}
-      </header>
+          </span>
+        </>
+      }
+      aside={headerRight}
+      defaultOpen={defaultOpen}
+    >
       {children ? (
-        <div className="divide-y divide-black/5 dark:divide-white/5 border-t border-black/10 dark:border-white/10 pb-1.5 pt-1">
+        <div className="divide-y divide-black/5 border-t border-[color:var(--glass-border)] dark:divide-white/5">
           {children}
         </div>
       ) : empty ? (
-        <p className="border-t border-black/10 dark:border-white/10 px-5 py-4 text-sm text-black/45 dark:text-white/50 sm:px-6">
-          {empty}
-        </p>
+        <p className="text-sm text-black/55 dark:text-white/60">{empty}</p>
       ) : null}
-    </section>
+    </FoldCard>
   );
 }
 
@@ -241,8 +242,8 @@ const QUICK_NAV = [
   { href: "#veziyyet", label: "Vəziyyət" },
   { href: "#likvidlik", label: "Likvidlik" },
   { href: "#balans", label: "Balans" },
-  { href: "#pul-axini", label: "Pul axını" },
   { href: "#ohdelikler", label: "Öhdəliklər" },
+  { href: "#pul-axini", label: "Pul axını" },
   { href: "#proqnoz", label: "Proqnoz" },
   { href: "#axinlar", label: "Axınlar" },
   { href: "#istirakcilar", label: "İştirakçılar" },
@@ -352,14 +353,14 @@ export function BankWideView({
       : null;
 
   return (
-    <div className="mt-8 space-y-6">
+    <div className="mt-4 space-y-6">
       {/* ── Chip quick-nav — the page got long, jumps keep it honest. ── */}
-      <nav aria-label="Bölmələr" className="flex flex-wrap gap-1.5">
+      <nav aria-label="Bölmələr" className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:flex-wrap sm:px-0">
         {QUICK_NAV.map((n) => (
           <a
             key={n.href}
             href={n.href}
-            className="rounded-full border border-black/10 dark:border-white/10 bg-white/70 dark:bg-white/5 px-3 py-1 text-[11px] font-medium text-black/55 dark:text-white/60 transition hover:border-bank-blue/40 hover:text-bank-blue dark:hover:text-blue-400"
+            className="flex h-9 shrink-0 items-center rounded-full border border-black/10 bg-white/60 px-3.5 text-[12px] font-medium text-black/65 transition hover:border-bank-blue/40 hover:text-bank-blue dark:border-white/10 dark:bg-white/5 dark:text-white/70 dark:hover:text-blue-400"
           >
             {n.label}
           </a>
@@ -373,25 +374,23 @@ export function BankWideView({
           bank's standing interest obligations — one card. ── */}
       <section
         id="likvidlik"
-        className="scroll-mt-6 rounded-hero border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 p-6 sm:p-7"
+        className="scroll-mt-24 glass p-4 sm:p-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
-            Xalis likvidlik
-          </p>
-          <span className="text-[11px] font-medium text-black/45 dark:text-white/50">
+          <h2 className="card-label">Xalis likvidlik</h2>
+          <span className="text-[12px] font-medium text-black/55 dark:text-white/60">
             {founder ? "təsisçi + " : ""}
             {depositors.length} depozitor · {borrowers.length} borc alan
           </span>
         </div>
 
         <div
-          className="num mt-3 font-semibold leading-none tracking-[-0.03em] text-ink dark:text-white/90"
+          className="num mt-3 font-bold leading-none tracking-[-0.025em] text-ink dark:text-white/90"
           style={{ fontSize: "clamp(2.6rem, 7vw, 3.6rem)" }}
         >
-          <Odometer value={netLiquidityAzn} fractionDigits={2} suffix="₼" />
+          <Odometer value={netLiquidityAzn} fractionDigits={2} suffix={"\u00a0₼"} />
         </div>
-        <p className="mt-2 text-xs text-black/45 dark:text-white/50">
+        <p className="mt-2 text-xs text-black/55 dark:text-white/60">
           bankın istənilən an geri ödəyə biləcəyi sərbəst pulu
         </p>
 
@@ -403,7 +402,7 @@ export function BankWideView({
             style={{ width: `${loanShareOfFundingPct}%` }}
           />
         </div>
-        <div className="mt-2 flex gap-4 text-[11px] font-medium text-black/45 dark:text-white/50">
+        <div className="mt-2 flex gap-4 text-[12px] font-medium text-black/55 dark:text-white/60">
           <span className="flex items-center gap-1.5">
             <span className="inline-block h-2 w-2 rounded-full bg-status-late/80" />
             Kredit
@@ -489,11 +488,19 @@ export function BankWideView({
             term bonuses alone, so a bank with only daily-product
             depositors showed no interest obligations at all. */}
         {interestStripVisible ? (
-          <div className="mt-6 border-t border-black/10 dark:border-white/10 pt-5">
+          <div className="mt-5">
+            <FoldRow
+              title="Faiz öhdəliyi"
+              aside={
+                <span className="num text-[13px] font-semibold text-ink dark:text-white/90">
+                  {formatAzn(totalPendingBonusAzn + unsettledTotalAzn)}
+                </span>
+              }
+            >
             <div className="flex flex-wrap gap-x-8 gap-y-3">
               {totalPendingBonusAzn > 0 ? (
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-black/45 dark:text-white/50">
+                  <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
                     Gözlənilən faiz ödənişi
                   </p>
                   <p className="num mt-1 text-[15px] font-semibold tabular-nums text-ink dark:text-white/90">
@@ -503,7 +510,7 @@ export function BankWideView({
               ) : null}
               {unsettledTotalAzn > 0 ? (
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-black/45 dark:text-white/50">
+                  <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
                     Hesablaşılmamış (günlük)
                   </p>
                   <p className="num mt-1 text-[15px] font-semibold tabular-nums text-ink dark:text-white/90">
@@ -513,7 +520,7 @@ export function BankWideView({
               ) : null}
               {settledTotalAzn > 0 ? (
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-black/45 dark:text-white/50">
+                  <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
                     Bu günə ödənilib
                   </p>
                   <p className="num mt-1 text-[15px] font-semibold tabular-nums text-brand-green-deep dark:text-emerald-400">
@@ -523,7 +530,7 @@ export function BankWideView({
               ) : null}
               {totalMonthlyInterestAzn > 0 ? (
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-black/45 dark:text-white/50">
+                  <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
                     Cari aylıq qazanc
                   </p>
                   <p className="num mt-1 text-[15px] font-semibold tabular-nums text-ink dark:text-white/90">
@@ -532,26 +539,21 @@ export function BankWideView({
                 </div>
               ) : null}
             </div>
-            <details className="group mt-3">
-              <summary className="cursor-pointer list-none text-[11px] font-semibold text-black/40 dark:text-white/45 transition hover:text-bank-blue dark:hover:text-blue-400 [&::-webkit-details-marker]:hidden">
-                Qeyd{" "}
-                <span aria-hidden className="inline-block transition group-open:rotate-90">
-                  ▸
-                </span>
-              </summary>
-              <p className="mt-2 text-[11px] leading-[1.5] text-black/45 dark:text-white/50">
+              <p className="mt-3 text-[12px] leading-[1.55] text-black/55 dark:text-white/60">
                 Müddətli depozitlərin faizi müddətin sonunda ödənilir. Günlük
                 faiz və mükafatlar hər gün hesablanır, «hesablaşılmamış»
                 bucketində toplanır və İsmayıl onları Sheet depozitinə
                 köçürəndə ödənilmiş sayılır. Buradakı məbləğlər bankın
                 depozitorlar qarşısındakı öhdəliyidir.
               </p>
-            </details>
+            </FoldRow>
           </div>
         ) : null}
       </section>
 
-      {/* ── Two mirrored columns: where the money comes from / where it sits. ── */}
+      {/* ── Where the money comes from and sits, beside every standing
+          promise. ── */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start">
       <BankBalanceSheet
         depositsAzn={totalDepositsAzn}
         bondFundingAzn={bondFundingAzn}
@@ -560,45 +562,37 @@ export function BankWideView({
         netLiquidityAzn={netLiquidityAzn}
         founderCapitalAzn={founderCapitalAzn}
       />
-
-      {/* ── Pul axını: the flow map, the period's channels, every movement. ── */}
-      <BankMoneyFlow events={flows} map={flowMap} partial={flowsPartial} todayIso={todayIso} />
-
-      {/* ── Every standing promise, summed. ── */}
       <BankObligationsCard
         aggregate={aggregate}
         bondObligations={bondObligations}
         unsettledAvailable={unsettledAvailable}
         founderMode={founder != null}
       />
+      </div>
+
+      {/* ── Pul axını: the flow map, the period's channels, every movement. ── */}
+      <BankMoneyFlow events={flows} map={flowMap} partial={flowsPartial} todayIso={todayIso} />
 
       {/* ── Projected liquidity — cumulative walk over every known scheduled
           cash event. Rendered only when there is at least one future event. ── */}
       {projection && projection.length >= 2 ? (
         <section
           id="proqnoz"
-          className="scroll-mt-6 rounded-hero border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 p-6 sm:p-7"
+          className="scroll-mt-24 glass p-4 sm:p-6"
         >
           <div className="flex flex-wrap items-baseline justify-between gap-4">
             <div className="min-w-0">
-              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
-                Proqnoz
-              </p>
-              <h2 className="mt-1 text-[15px] font-semibold tracking-[-0.02em] text-ink dark:text-white/90">
-                Proqnozlaşdırılan likvidlik
-              </h2>
-              <p className="mt-0.5 text-xs text-black/45 dark:text-white/50">
-                Cədvəl üzrə kredit qaytarımları, depozit çıxışları və istiqraz
-                ödənişləri əsasında — nöqtənin üzərinə gələrək günün
-                hadisələrini görün
+              <h2 className="card-label">Proqnoz</h2>
+              <p className="mt-1.5 text-[12px] text-black/55 dark:text-white/60">
+                Cədvəl üzrə gözlənilən likvidlik
               </p>
             </div>
-            <div className="flex shrink-0 gap-6 text-right">
+            <div className="flex shrink-0 gap-6 sm:text-right">
               {/* The walk's lowest point — the number that answers "can the
                   bank cover its worst day?". */}
               {minProjection ? (
                 <div>
-                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+                  <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
                     Ən dar nöqtə
                   </p>
                   <p
@@ -610,13 +604,13 @@ export function BankWideView({
                   >
                     {formatAzn(minProjection.valueAzn)}
                   </p>
-                  <p className="text-[10px] text-black/40 dark:text-white/45">
+                  <p className="text-[12px] text-black/55 dark:text-white/60">
                     {formatDateMaybe(minProjection.date)}
                   </p>
                 </div>
               ) : null}
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+                <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
                   Dövr sonu
                 </p>
                 <p
@@ -632,7 +626,13 @@ export function BankWideView({
             </div>
           </div>
           <div className="mt-4">
-            <LiquidityProjectionChart points={projection} />
+            <FoldRow title="Qrafik və hadisələr">
+              <p className="mb-3 text-[12px] text-black/55 dark:text-white/60">
+                Kredit qaytarımları, depozit çıxışları və istiqraz ödənişləri
+                əsasında — nöqtənin üzərinə gələrək günün hadisələrini görün.
+              </p>
+              <LiquidityProjectionChart points={projection} />
+            </FoldRow>
           </div>
         </section>
       ) : null}
@@ -642,6 +642,7 @@ export function BankWideView({
           be noise. ── */}
       {overdue.items.length > 0 ? (
         <ListSection
+          defaultOpen
           label="Gecikmiş"
           title="Vaxtı keçmiş ödənişlər"
           headerRight={
@@ -666,7 +667,7 @@ export function BankWideView({
       {/* ── 30-day flows, out and in, side by side. ── */}
       <div
         id="axinlar"
-        className="grid scroll-mt-6 grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start"
+        className="grid scroll-mt-24 grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start"
       >
         <ListSection
           label="30 gün · çıxış"
@@ -701,7 +702,7 @@ export function BankWideView({
           title="Gözlənilən kredit qaytarımları"
           headerRight={
             next30dInflow.items.length === 0 ? (
-              <span className="num text-sm font-semibold tabular-nums text-black/45 dark:text-white/50">
+              <span className="num text-sm font-semibold tabular-nums text-black/55 dark:text-white/60">
                 —
               </span>
             ) : next30dInflow.totalAzn > 0 ? (
@@ -709,7 +710,7 @@ export function BankWideView({
                 +{formatAzn(next30dInflow.totalAzn)}
               </span>
             ) : (
-              <span className="num text-sm font-semibold tabular-nums text-black/45 dark:text-white/50">
+              <span className="num text-sm font-semibold tabular-nums text-black/55 dark:text-white/60">
                 {formatAzn(0)}
               </span>
             )
@@ -734,13 +735,13 @@ export function BankWideView({
       {/* ── Everyone with a position, side by side. ── */}
       <div
         id="istirakcilar"
-        className="grid scroll-mt-6 grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start"
+        className="grid scroll-mt-24 grid-cols-1 gap-6 lg:grid-cols-2 lg:items-start"
       >
         <ListSection
           label="İştirakçılar"
           title="Depozitorlar"
           headerRight={
-            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+            <span className="text-[12px] font-medium text-black/60 dark:text-white/65">
               {depositors.length}
             </span>
           }
@@ -797,7 +798,7 @@ export function BankWideView({
           label="İştirakçılar"
           title="Borc alanlar"
           headerRight={
-            <span className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+            <span className="text-[12px] font-medium text-black/60 dark:text-white/65">
               {borrowers.length}
             </span>
           }
@@ -828,16 +829,15 @@ export function BankWideView({
       </div>
 
       {/* ── The bridge to action: the transparency page is also the bank's
-          best sales page, and it used to dead-end here. Green = the
-          deposit product's identity (the calculator's result panel). ── */}
-      <section className="relative overflow-hidden rounded-hero bg-[linear-gradient(160deg,#16a34a_0%,#15803d_100%)] p-6 text-white sm:p-7">
+          best sales page, and it used to dead-end here.  ── */}
+      <section className="relative overflow-hidden rounded-[18px] bg-[linear-gradient(160deg,#2f61d8_0%,#234aa8_100%)] p-4 text-white sm:p-6">
         <div
           aria-hidden
           className="absolute -right-12 -top-16 h-44 w-44 rounded-full bg-white/10 blur-2xl"
         />
         <div className="relative flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
           <div className="min-w-0">
-            <h2 className="text-[clamp(1.15rem,2.6vw,1.4rem)] font-black tracking-[-0.03em]">
+            <h2 className="text-[clamp(1.15rem,2.6vw,1.4rem)] font-bold tracking-[-0.025em]">
               Pulun hər gün işləsin
             </h2>
             <p className="mt-1.5 max-w-[46ch] text-[13px] leading-[1.55] text-white/85">
@@ -849,7 +849,7 @@ export function BankWideView({
           <div className="flex shrink-0 items-center gap-4">
             <Link
               href="/ismayilbank#depozit"
-              className="rounded-xl bg-white px-5 py-3 text-sm font-semibold text-brand-green-deep transition hover:bg-white/90"
+              className="rounded-xl bg-white px-5 py-3 text-sm font-semibold text-bank-blue transition hover:bg-white/90"
             >
               Depozit hesabla
             </Link>

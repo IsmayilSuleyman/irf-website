@@ -4,7 +4,8 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { IsmayilBankMark } from "@/components/IsmayilBankLogo";
-import { FUND_TABS, TAB_STROKE, type NavTab } from "@/components/fundTabs";
+import { BANK_TABS } from "@/components/bankTabs";
+import { FUND_TABS } from "@/components/fundTabs";
 import { usePendingNav } from "@/components/usePendingNav";
 
 // The phone dock, rendered once in the root layout: a floating Leobank-style
@@ -13,7 +14,7 @@ import { usePendingNav } from "@/components/usePendingNav";
 //     Ümumfond view (?view=fund). Shown below lg, where the header's text
 //     tabs take over;
 //   · İsmayılBank pages: Hesabım · Hesabla · İstiqraz, in the bank's blue
-//     (phones only, the bank's desktop pages carry their own buttons).
+//     (below lg too, for the same reason).
 // Both end, behind a hairline, with the switch to the other house (İsmayıl,
 // 2026-12: "let's put the button that lets you move from the Bank to Fund
 // and vice versa to the navigation panel below").
@@ -40,47 +41,6 @@ export function isBankRoute(pathname: string): boolean {
   return ["/bank", "/bonds", "/ismayilbank"].some((p) => pathname.startsWith(p));
 }
 
-const BANK_TABS: NavTab[] = [
-  {
-    key: "hesabim",
-    href: "/bank",
-    label: "Hesabım",
-    isActive: (p) => p.startsWith("/bank"),
-    icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" {...TAB_STROKE} aria-hidden>
-        <path d="M3 9.5 12 4l9 5.5" />
-        <path d="M5 10v8m4.5-8v8m5-8v8M19 10v8" />
-        <path d="M3 20h18" />
-      </svg>
-    ),
-  },
-  {
-    key: "hesabla",
-    href: "/ismayilbank",
-    label: "Hesabla",
-    isActive: (p) => p.startsWith("/ismayilbank"),
-    icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" {...TAB_STROKE} aria-hidden>
-        <rect x="4" y="2" width="16" height="20" rx="2" />
-        <path d="M8 6h8M8 11h2M12 11h2M16 11h.01M8 15h2M12 15h2M16 15h.01M8 19h6" />
-      </svg>
-    ),
-  },
-  {
-    key: "istiqraz",
-    href: "/bonds",
-    label: "İstiqraz",
-    isActive: (p) => p.startsWith("/bonds"),
-    icon: (
-      <svg width="20" height="20" viewBox="0 0 24 24" {...TAB_STROKE} aria-hidden>
-        <rect x="4" y="3" width="16" height="18" rx="2" />
-        <path d="M8 7h8M8 11h8M8 15h4" />
-        <circle cx="16" cy="16.5" r="1.6" />
-      </svg>
-    ),
-  },
-];
-
 export function MobileTabBar() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -94,7 +54,6 @@ export function MobileTabBar() {
     ? "text-bank-blue dark:text-blue-400"
     : "text-brand-green-deep dark:text-emerald-400";
 
-  const upTo = bank ? "sm:hidden" : "lg:hidden";
   const other = bank
     ? { href: "/dashboard", label: "Fond", name: "İRF portfelinə keç" }
     : { href: "/bank", label: "Bank", name: "İsmayılBank hesabına keç" };
@@ -104,11 +63,11 @@ export function MobileTabBar() {
   return (
     <>
       {/* In-flow spacer so page content can scroll clear of the floating dock. */}
-      <div aria-hidden className={`h-24 ${upTo}`} />
+      <div aria-hidden className={`h-24 lg:hidden`} />
       <nav
         aria-label="Əsas naviqasiya"
         data-tone={bank ? "bank" : "fund"}
-        className={`mobile-tab-bar glass-dock fixed inset-x-3.5 bottom-[calc(env(safe-area-inset-bottom)+0.875rem)] z-40 mx-auto flex h-16 max-w-[460px] items-stretch gap-0.5 rounded-full p-1.5 ${upTo}`}
+        className={`mobile-tab-bar glass-dock fixed inset-x-3.5 bottom-[calc(env(safe-area-inset-bottom)+0.875rem)] z-40 mx-auto flex h-16 max-w-[460px] items-stretch gap-0.5 rounded-full p-1.5 lg:hidden`}
       >
         {tabs.map((tab) => {
           const here = tab.isActive(pathname, view);

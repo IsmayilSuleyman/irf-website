@@ -1,18 +1,11 @@
-"use client";
-
-import { useRef, useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, m } from "framer-motion";
 import { formatGrouped, formatGroupedTrim, formatUnits } from "@/lib/portfolio";
 import type { BondSeries } from "@/lib/bonds";
 
-// "Mənim istiqrazlarım" as a wallet of physical certificate cards — one
-// banknote-proportioned card per owned series, swiped (touch) or stepped
-// (arrows/dots) left and right. Each card carries the series' whole story:
-// the holding's nominal value, the coupon terms and what they pay per month,
-// and an expiry track running from issue to maturity — a bond is a card that
-// EXPIRES but keeps earning until it does. Card art cycles per series so
-// different buraxılışlar read as different editions.
+// "Mənim istiqrazlarım" as a wallet of certificate cards: side by side from
+// sm up, swiped (native scroll-snap) on phones. Each card carries the series'
+// whole story: the holding's nominal value, the coupon terms and what they
+// pay per month, and an expiry track running from issue to maturity.
 
 const MS_DAY = 86_400_000;
 
@@ -26,7 +19,7 @@ type Theme = {
 };
 
 // Color IS the ownership code: vivid bank-blue means the viewer holds this
-// series, a washed-out slate means they don't (the "SİZDƏ YOXDUR" stamp
+// series, a washed-out slate means they don't (the "Sizdə yoxdur" badge
 // spells it out), and dark graphite means the series is settled. No more
 // per-series edition hues — one glance sorts the wallet.
 const OWNED_THEME: Theme = {
@@ -73,10 +66,13 @@ function CertificateCard({
   series,
   theme,
   nowMs,
+  selected,
 }: {
   series: BondSeries;
   theme: Theme;
   nowMs: number;
+  /** The series the order form below is set to. */
+  selected: boolean;
 }) {
   const owned = series.my_units > 0;
   const holdingAzn = series.my_units * series.face_value_azn;
@@ -115,7 +111,7 @@ function CertificateCard({
 
   return (
     <div
-      className={`relative aspect-[1.6/1] w-full overflow-hidden rounded-2xl ${theme.face} p-5 text-white shadow-[0_24px_50px_-20px_rgba(10,25,60,0.55)] sm:p-6`}
+      className={`relative flex h-full w-full flex-col overflow-hidden rounded-[18px] ${theme.face} p-5 text-white shadow-[0_18px_40px_-20px_rgba(10,25,60,0.55)]`}
     >
       {/* Card art: a soft glow orb, a fine diagonal engraving, a giant
           watermark ₼ and an inner certificate frame — all decorative. */}
@@ -132,30 +128,28 @@ function CertificateCard({
         ₼
       </div>
       <div aria-hidden className="pointer-events-none absolute inset-2 rounded-xl border border-white/15" />
-      {/* Ownership stamp: unowned series carry a rubber-stamp mark across
-          the face so a browsable card can never be mistaken for a holding. */}
-      {!owned ? (
-        <div
-          aria-hidden
-          className="pointer-events-none absolute inset-0 flex items-center justify-center"
-        >
-          <span className="-rotate-12 rounded-lg border-2 border-white/35 px-4 py-1.5 text-[13px] font-black uppercase tracking-[0.3em] text-white/40">
-            Sizdə yoxdur
-          </span>
-        </div>
-      ) : null}
 
-      <div className="relative flex h-full flex-col">
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-[9px] font-semibold uppercase tracking-[0.24em] text-white/65">
-            İsmayılBank · İstiqraz sertifikatı
+      <div className="relative flex flex-1 flex-col">
+        <div className="flex items-start justify-between gap-3">
+          <p className="pt-0.5 text-[12px] font-medium text-white/80">
+            <span className="max-sm:hidden">İsmayılBank · </span>
+            İstiqraz sertifikatı
           </p>
-          <span
-            className={`num shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold tabular-nums ${
-              active ? "bg-white/15 text-white" : "bg-black/25 text-white/75"
-            }`}
-          >
-            {statusLabel}
+          {/* An unowned series says so up here, so a browsable card can
+              never be mistaken for a holding. */}
+          <span className="flex shrink-0 flex-wrap justify-end gap-1.5">
+            {!owned ? (
+              <span className="rounded-full border border-white/40 px-2.5 py-px text-[12px] font-semibold text-white">
+                Sizdə yoxdur
+              </span>
+            ) : null}
+            <span
+              className={`num shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-semibold tabular-nums ${
+                active ? "bg-white/15 text-white" : "bg-black/25 text-white/75"
+              }`}
+            >
+              {statusLabel}
+            </span>
           </span>
         </div>
 
@@ -164,7 +158,7 @@ function CertificateCard({
             <p className="truncate text-lg font-semibold tracking-[-0.02em] sm:text-xl">
               {series.name}
             </p>
-            <p className="mt-0.5 text-[11px] text-white/60">
+            <p className="mt-0.5 text-[12px] text-white/80">
               {owned ? (
                 <>
                   <span className="num">{formatUnits(series.my_units)}</span> ədəd ×{" "}
@@ -182,27 +176,27 @@ function CertificateCard({
             </p>
           </div>
           <div className="shrink-0 text-right">
-            <p className="num text-[1.7rem] font-semibold leading-none tracking-[-0.03em] tabular-nums sm:text-[2rem]">
+            <p className="num text-[1.7rem] font-bold leading-none tracking-[-0.025em] tabular-nums">
               {formatGrouped(owned ? holdingAzn : series.face_value_azn, 2)}
               <span className="ml-0.5 text-[1rem] font-medium text-white/60">₼</span>
             </p>
           </div>
         </div>
 
-        <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-3">
-          <span className={`num rounded-full bg-white/12 px-2.5 py-1 text-[10px] font-semibold tabular-nums ${theme.accent}`}>
+        <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-4">
+          <span className={`num rounded-full bg-white/15 px-2.5 py-1 text-[12px] font-semibold tabular-nums ${theme.accent}`}>
             illik {formatGroupedTrim(series.coupon_rate_pct, 2)}%
           </span>
-          <span className="num rounded-full bg-white/12 px-2.5 py-1 text-[10px] font-semibold tabular-nums text-white/80">
+          <span className="num rounded-full bg-white/15 px-2.5 py-1 text-[12px] font-semibold tabular-nums text-white/80">
             hər {series.coupon_period_months} ay kupon
           </span>
           {active && owned && monthlyAzn > 0 ? (
-            <span className="num rounded-full bg-white/12 px-2.5 py-1 text-[10px] font-semibold tabular-nums text-emerald-200">
+            <span className="num rounded-full bg-white/15 px-2.5 py-1 text-[12px] font-semibold tabular-nums text-emerald-200">
               ayda +{formatGrouped(monthlyAzn, 2)} ₼
             </span>
           ) : null}
           {active && !owned && perUnitMonthlyAzn > 0 ? (
-            <span className="num rounded-full bg-white/12 px-2.5 py-1 text-[10px] font-semibold tabular-nums text-emerald-200">
+            <span className="num rounded-full bg-white/15 px-2.5 py-1 text-[12px] font-semibold tabular-nums text-emerald-200">
               1 ədəd → ayda +{formatGrouped(perUnitMonthlyAzn, 2)} ₼
             </span>
           ) : null}
@@ -214,7 +208,7 @@ function CertificateCard({
           <div className="flex h-1 w-full overflow-hidden rounded-full bg-white/20" aria-hidden>
             <span className="h-full rounded-full bg-white/90" style={{ width: `${elapsedPct}%` }} />
           </div>
-          <div className="mt-1.5 flex items-baseline justify-between gap-3 text-[10px] text-white/60">
+          <div className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 text-[12px] text-white/80">
             <span>Buraxılış {formatDate(series.issue_date)}</span>
             <span>
               Bitmə{" "}
@@ -223,7 +217,7 @@ function CertificateCard({
               </span>
             </span>
           </div>
-          <div className="mt-1 flex items-baseline justify-between gap-3 text-[10px] text-white/55">
+          <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 text-[12px] text-white/80">
             <span>
               {active && series.next_coupon_date ? (
                 <>
@@ -241,72 +235,45 @@ function CertificateCard({
                 "Kupon ödənişləri bitib"
               )}
             </span>
-            <span className="num uppercase tracking-[0.14em]">
+            <span className="num whitespace-nowrap">
               № {series.id.slice(0, 8)}
             </span>
           </div>
         </div>
+        {active ? (
+          <Link
+            // The hash lands every click on the trading section, even when
+            // this series was already the selected one.
+            href={`/bonds?s=${series.id}#ticaret`}
+            aria-current={selected ? "true" : undefined}
+            className={`mt-4 flex min-h-[42px] items-center justify-center rounded-xl text-[13px] font-semibold transition ${
+              selected
+                ? "bg-white text-[#1d3d92] hover:bg-white/90"
+                : "bg-white/15 text-white hover:bg-white/25"
+            }`}
+          >
+            {selected ? "Aşağıda seçilib" : "Bu seriya ilə ticarət"}
+          </Link>
+        ) : null}
       </div>
     </div>
   );
 }
 
-function Arrow({
-  side,
-  onClick,
-  label,
-}: {
-  side: "left" | "right";
-  onClick: () => void;
-  label: string;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      onClick={onClick}
-      className={`absolute top-1/2 z-10 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full border border-black/10 bg-white/80 text-black/55 shadow-sm backdrop-blur transition hover:text-black/85 dark:border-white/15 dark:bg-black/40 dark:text-white/60 dark:hover:text-white/85 ${
-        side === "left" ? "-left-3 sm:-left-4" : "-right-3 sm:-right-4"
-      }`}
-    >
-      <svg
-        aria-hidden
-        viewBox="0 0 8 12"
-        className={`h-3 w-2 fill-none stroke-current ${side === "left" ? "" : "rotate-180"}`}
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M6.5 1 1.5 6l5 5" />
-      </svg>
-    </button>
-  );
-}
-
-const SLIDE_VARIANTS = {
-  enter: (d: number) => ({ opacity: 0, x: 56 * d, scale: 0.96 }),
-  center: { opacity: 1, x: 0, scale: 1 },
-  exit: (d: number) => ({ opacity: 0, x: -56 * d, scale: 0.96 }),
-};
-
 export function BondCardCarousel({
   series,
   nowMs,
+  selectedId,
 }: {
   /** Owned series first, then unowned active ones as browsable cards —
    *  the page decides the ordering. */
   series: BondSeries[];
   /** Server render time — passed down so SSR and hydration agree on day math. */
   nowMs: number;
+  selectedId: string | null;
 }) {
-  const [index, setIndex] = useState(0);
-  const [dir, setDir] = useState(1);
-  const touchX = useRef<number | null>(null);
-
   if (series.length === 0) return null;
 
-  const clamped = Math.min(index, series.length - 1);
-  const active = series[clamped];
   // Wallet totals count only what the viewer actually holds.
   const ownedCount = series.filter((x) => x.my_units > 0).length;
   const totalNominalAzn = series.reduce(
@@ -322,18 +289,12 @@ export function BondCardCarousel({
     0,
   );
 
-  const go = (delta: number) => {
-    setDir(delta > 0 ? 1 : -1);
-    setIndex((i) => (i + delta + series.length) % series.length);
-  };
-
   return (
     <section>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-bank-blue dark:text-blue-400">
+          <h2 className="card-label">
             {ownedCount > 0 ? "Mənim istiqrazlarım" : "İstiqraz seriyaları"}
-          </p>
+          </h2>
           {ownedCount > 0 ? (
             <p className="mt-1 text-[13px] text-black/55 dark:text-white/60">
               <span className="num font-semibold text-ink dark:text-white/90">
@@ -357,84 +318,27 @@ export function BondCardCarousel({
             </p>
           )}
         </div>
-        {active ? (
-          <Link
-            // Hash target so the click always lands on the trading section —
-            // without it, picking the already-selected series changed nothing
-            // visible and the link read as dead.
-            href={`/bonds?s=${active.id}#ticaret`}
-            className="text-[11px] font-semibold text-bank-blue transition hover:text-bank-blue-deep dark:text-blue-400 dark:hover:text-blue-300"
+
+      <div
+        className="no-scrollbar -mx-4 mt-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-6 sm:overflow-visible sm:px-0"
+        style={{ scrollPaddingInline: "1rem" }}
+      >
+        {series.map((s) => (
+          <div
+            key={s.id}
+            className={`shrink-0 snap-start sm:w-auto ${
+              series.length > 1 ? "w-[88%]" : "w-full"
+            }`}
           >
-            Bu seriya ilə ticarət →
-          </Link>
-        ) : null}
-      </div>
-
-      <div className="relative mx-auto mt-4 max-w-[430px]">
-        <div
-          // Touch swipe: a >40px horizontal move steps the wallet. Manual
-          // handlers instead of framer drag — the app's LazyMotion bundle
-          // ships domAnimation only (no drag features), and a step-swipe is
-          // all a wallet needs.
-          onTouchStart={(e) => {
-            touchX.current = e.touches[0]?.clientX ?? null;
-          }}
-          onTouchEnd={(e) => {
-            const start = touchX.current;
-            touchX.current = null;
-            const end = e.changedTouches[0]?.clientX;
-            if (start == null || end == null || series.length < 2) return;
-            const dx = end - start;
-            if (Math.abs(dx) > 40) go(dx < 0 ? 1 : -1);
-          }}
-        >
-          <AnimatePresence initial={false} mode="wait" custom={dir}>
-            <m.div
-              key={active.id}
-              custom={dir}
-              variants={SLIDE_VARIANTS}
-              initial="enter"
-              animate="center"
-              exit="exit"
-              transition={{ duration: 0.24, ease: "easeOut" }}
-            >
-              <CertificateCard
-                series={active}
-                theme={themeFor(active)}
-                nowMs={nowMs}
-              />
-            </m.div>
-          </AnimatePresence>
-        </div>
-        {series.length > 1 ? (
-          <>
-            <Arrow side="left" onClick={() => go(-1)} label="Əvvəlki seriya" />
-            <Arrow side="right" onClick={() => go(1)} label="Növbəti seriya" />
-          </>
-        ) : null}
-      </div>
-
-      {series.length > 1 ? (
-        <div className="mt-3 flex items-center justify-center gap-1.5">
-          {series.map((s, i) => (
-            <button
-              key={s.id}
-              type="button"
-              aria-label={s.name}
-              aria-current={i === clamped}
-              onClick={() => {
-                setDir(i > clamped ? 1 : -1);
-                setIndex(i);
-              }}
-              className={`h-1.5 rounded-full transition-all ${
-                i === clamped
-                  ? "w-4 bg-bank-blue dark:bg-blue-400"
-                  : "w-1.5 bg-black/15 hover:bg-black/30 dark:bg-white/20 dark:hover:bg-white/35"
-              }`}
+            <CertificateCard
+              series={s}
+              theme={themeFor(s)}
+              nowMs={nowMs}
+              selected={s.id === selectedId}
             />
-          ))}
-        </div>
-      ) : null}
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

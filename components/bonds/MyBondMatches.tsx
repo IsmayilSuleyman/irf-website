@@ -2,10 +2,9 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { formatUnits } from "@/lib/portfolio";
+import { formatAzn, formatUnits } from "@/lib/portfolio";
 import type { BondTradeRow } from "@/lib/bonds";
 
-const price2 = (n: number) => `${n.toFixed(2)} ₼`;
 const norm = (s: string) => s.trim().toLocaleLowerCase("az-AZ").replace(/\s+/g, " ");
 
 export function MyBondMatches({
@@ -43,17 +42,14 @@ export function MyBondMatches({
   };
 
   return (
-    <div className="flex flex-col gap-4 rounded-2xl border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 p-6">
-      <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-bank-blue dark:text-blue-400">
-        İstiqraz uyğunlaşmalarım
-      </div>
-      {error && <div className="text-xs text-brand-red dark:text-red-400">{error}</div>}
+    <div className="flex flex-col">
+      {error && <div className="py-1 text-[13px] text-brand-red dark:text-red-400">{error}</div>}
       {visible.length === 0 ? (
-        <div className="py-4 text-center text-xs text-black/45 dark:text-white/50">
+        <div className="py-5 text-center text-[13px] text-black/55 dark:text-white/60">
           Hələ uyğunlaşma yoxdur.
         </div>
       ) : (
-        <div className="flex flex-col divide-y divide-black/5 dark:divide-white/10">
+        <div className="flex flex-col divide-y divide-[color:var(--glass-border)]">
           {visible.map((t) => {
             const isBuyer =
               t.buyer_user_id === userId ||
@@ -68,15 +64,15 @@ export function MyBondMatches({
             const pending = t.status === "pending";
             return (
               <div key={t.id} className="flex items-center justify-between gap-3 py-3">
-                <div className="flex flex-col gap-0.5">
+                <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-sm text-black dark:text-white/90">
-                    <span className={isBuyer ? "text-brand-green dark:text-emerald-400" : "text-brand-red dark:text-red-400"}>
+                    <span className={isBuyer ? "text-brand-green-deep dark:text-emerald-400" : "text-brand-red dark:text-red-400"}>
                       {isBuyer ? "Aldınız" : "Satdınız"}
                     </span>{" "}
                     <span className="num">{formatUnits(t.units)}</span> istiqraz ·{" "}
-                    <span className="num">{price2(t.price)}</span>
+                    <span className="num">{formatAzn(t.price)}</span>
                   </span>
-                  <span className="text-[11px] text-black/45 dark:text-white/50">
+                  <span className="text-[12px] text-black/55 dark:text-white/60">
                     {seriesNames[t.series_id] ?? "—"} · {counterparty}
                     {pending ? " · İsmayıl ilə hesablaşma gözlənilir" : " · tamamlandı"}
                   </span>
@@ -85,7 +81,7 @@ export function MyBondMatches({
                   <button
                     onClick={() => reject(t.id)}
                     disabled={busy === t.id}
-                    className="rounded-full border border-black/10 dark:border-white/15 px-3 py-1.5 text-[11px] font-medium text-black/55 dark:text-white/60 transition hover:border-brand-red hover:text-brand-red dark:hover:text-red-400 disabled:opacity-50"
+                    className="min-h-[36px] shrink-0 rounded-full border border-black/10 px-3.5 text-[12px] font-medium text-black/60 dark:border-white/15 dark:text-white/65 transition hover:border-brand-red hover:text-brand-red dark:hover:text-red-400 disabled:opacity-50"
                   >
                     {busy === t.id ? "..." : "Ləğv et"}
                   </button>

@@ -62,7 +62,7 @@ function SliderField({
   return (
     <div className="space-y-2.5">
       <div className="flex items-end justify-between gap-4">
-        <p className="text-sm font-medium text-black/55 dark:text-white/60">{label}</p>
+        <p className="text-sm font-medium text-black/55 dark:text-white/80">{label}</p>
         {editable ? (
           <div className="flex items-center gap-0.5">
             <input
@@ -82,12 +82,12 @@ function SliderField({
                 onChange(n);
                 setInputValue(String(n));
               }}
-              className="num w-[5ch] bg-transparent text-right text-[1.6rem] font-semibold tracking-[-0.04em] text-ink dark:text-white/90 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none focus:border-b-2 focus:border-bank-blue dark:border-blue-400"
+              className="num w-[5ch] bg-transparent text-right text-[1.5rem] font-bold tracking-[-0.025em] text-ink dark:text-white/90 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none focus:border-b-2 focus:border-bank-blue dark:border-blue-400"
             />
-            <span className="num text-[1.6rem] font-semibold tracking-[-0.04em] text-ink dark:text-white/90">₼</span>
+            <span className="num text-[1.5rem] font-bold tracking-[-0.025em] text-ink dark:text-white/90">₼</span>
           </div>
         ) : (
-          <p className="num text-[1.6rem] font-semibold tracking-[-0.04em] text-ink dark:text-white/90">
+          <p className="num text-[1.5rem] font-bold tracking-[-0.025em] text-ink dark:text-white/90">
             {valueLabel}
           </p>
         )}
@@ -105,7 +105,7 @@ function SliderField({
         aria-label={label}
       />
 
-      <div className="flex items-center justify-between text-xs text-black/45 dark:text-white/50">
+      <div className="flex items-center justify-between text-xs text-black/55 dark:text-white/80">
         <span>{minLabel}</span>
         <span>{maxLabel}</span>
       </div>
@@ -122,7 +122,7 @@ function SummaryRow({
 }) {
   return (
     <div className="flex items-center justify-between gap-4">
-      <span className="text-sm text-white/70">{label}</span>
+      <span className="text-sm text-white/85">{label}</span>
       <span className="num text-[15px] font-semibold tabular-nums text-white">
         {value}
       </span>
@@ -183,7 +183,7 @@ export function IsmayilBankCalculator({
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(300px,0.85fr)] lg:items-start lg:gap-8">
       {/* Controls sit directly on the section card — the page provides the
           chrome, the component provides the inputs. */}
-      <div className="space-y-7 lg:pt-1">
+      <div className="space-y-6 lg:pt-1">
         <SliderField
           editable
           label="Məbləğ"
@@ -205,7 +205,7 @@ export function IsmayilBankCalculator({
               type="button"
               onClick={() => setAmount(preset)}
               aria-pressed={amount === preset}
-              className={`num rounded-full border px-3.5 py-1.5 text-[13px] font-semibold tabular-nums transition ${
+              className={`num rounded-full border min-h-[36px] px-3.5 text-[13px] font-semibold tabular-nums transition ${
                 amount === preset
                   ? "border-bank-blue bg-bank-blue text-white shadow-sm"
                   : "border-black/10 dark:border-white/15 bg-white/70 dark:bg-white/5 text-black/60 dark:text-white/65 hover:border-bank-blue/45 hover:text-bank-blue dark:hover:text-blue-400"
@@ -216,29 +216,63 @@ export function IsmayilBankCalculator({
           ))}
         </div>
 
-        <SliderField
-          label="Müddət"
-          min={0}
-          max={tiers.length - 1}
-          value={Math.min(tierIndex, tiers.length - 1)}
-          onChange={setTierIndex}
-          minLabel={`${tiers[0].termMonths} ay`}
-          maxLabel={`${tiers[tiers.length - 1].termMonths} ay`}
-          valueLabel={`${period} ay`}
-        />
+        {/* Every term with its own rate, so they compare at a glance. */}
+        <div className="space-y-3">
+          <div className="flex items-end justify-between gap-4">
+            <p className="text-sm font-medium text-black/60 dark:text-white/65">
+              Müddət
+            </p>
+            <p className="num text-[1.5rem] font-bold tracking-[-0.025em] text-ink dark:text-white/90">
+              {period} ay
+            </p>
+          </div>
+          <div
+            role="group"
+            aria-label="Müddət"
+            className="grid grid-cols-3 gap-2 min-[375px]:grid-cols-4"
+          >
+            {tiers.map((t, i) => {
+              const on = t === tier;
+              return (
+                <button
+                  key={t.termMonths}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setTierIndex(i)}
+                  className={`min-h-[52px] rounded-xl border px-1 text-center transition ${
+                    on
+                      ? "border-bank-blue bg-bank-blue text-white"
+                      : "border-black/10 bg-white/60 text-black/75 hover:border-bank-blue/45 dark:border-white/15 dark:bg-white/5 dark:text-white/80"
+                  }`}
+                >
+                  <span className="block text-[13px] font-semibold">
+                    {t.termMonths} ay
+                  </span>
+                  <span
+                    className={`num block text-[12px] ${
+                      on ? "text-white/90" : "text-black/60 dark:text-white/65"
+                    }`}
+                  >
+                    {formatRate(t.annualRatePct)}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       {/* Result panel: the product's blue identity, calm typography, and a
           principal-vs-interest split bar so the cost of the loan is a
           picture, not just a row. */}
-      <div className="rounded-card bg-[linear-gradient(160deg,#2f61d8_0%,#2854be_100%)] p-6 text-white sm:p-7">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-white/70">
+      <div className="rounded-[16px] bg-[linear-gradient(160deg,#2f61d8_0%,#234aa8_100%)] p-5 text-white sm:p-6">
+        <p className="text-[13px] font-medium text-white/85">
           Aylıq ödəniş
         </p>
-        <p className="num mt-2 text-[2.4rem] font-semibold leading-none tracking-[-0.04em] sm:text-[2.8rem]">
+        <p className="num mt-2 text-[2.25rem] font-bold leading-none tracking-[-0.025em] sm:text-[2.5rem]">
           {formatMoney(monthlyPayment)}
         </p>
-        <p className="mt-2 text-xs text-white/65">
+        <p className="mt-2 text-xs text-white/85">
           {period} ay ərzində, illik {formatRate(annualRate)}
         </p>
 
@@ -248,7 +282,7 @@ export function IsmayilBankCalculator({
             style={{ width: `${principalPct}%` }}
           />
         </div>
-        <div className="mt-2 flex items-center justify-between text-[11px] text-white/70">
+        <div className="mt-2 flex items-center justify-between text-[12px] text-white/85">
           <span className="tabular-nums">Əsas: {formatMoney(amount)}</span>
           <span className="tabular-nums">Faiz: {formatMoney(totalInterest)}</span>
         </div>
@@ -259,7 +293,7 @@ export function IsmayilBankCalculator({
           <SummaryRow label="İllik faiz" value={formatRate(annualRate)} />
         </div>
 
-        <p className="mt-5 text-[11px] leading-5 text-white/60">
+        <p className="mt-5 text-[12px] leading-5 text-white/80">
           İlkin hesablama. Yekun şərtlər müraciət zamanı təsdiqlənir.
         </p>
       </div>

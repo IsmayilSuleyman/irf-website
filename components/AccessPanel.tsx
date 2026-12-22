@@ -62,17 +62,17 @@ export function AccessPanel({
   };
 
   return (
-    <div className="rounded-2xl border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 p-5">
+    <div className="rounded-[14px] border border-black/10 bg-white/50 dark:border-white/10 dark:bg-white/[0.04] p-4">
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+        <p className="text-[13px] font-semibold text-black/85 dark:text-white/90">
           Giriş hüquqları
         </p>
-        <span className="text-[11px] text-black/45 dark:text-white/50">
+        <span className="text-[12px] text-black/55 dark:text-white/60">
           <span className="num">{users.length}</span> giriş ·{" "}
           <span className="num">{externalCount}</span> kənar üzv
         </span>
       </div>
-      <p className="mt-2 text-[11px] leading-5 text-black/45 dark:text-white/50">
+      <p className="mt-2 text-[12px] leading-5 text-black/55 dark:text-white/60">
         Kənar üzv depozit qoyur, kredit götürür, istiqraz və İRF payı alır —
         amma İRF portfelini və ümumbank baxışını görmür. Bütün kənar üzvlər
         birlikdə ümumi payların ən çox <span className="num">{capLabel}</span>-ni
@@ -91,17 +91,17 @@ export function AccessPanel({
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-ink dark:text-white/90">
                   {u.displayName ?? (
-                    <span className="text-black/45 dark:text-white/50">
+                    <span className="text-black/55 dark:text-white/60">
                       (ad yoxdur)
                     </span>
                   )}
                   {u.isAdmin ? (
-                    <span className="ml-2 rounded-full border border-brand-green/30 px-1.5 py-px text-[9px] font-semibold uppercase tracking-[0.14em] text-brand-green dark:text-emerald-400">
+                    <span className="ml-2 rounded-full border border-brand-green/30 px-1.5 py-px text-[12px] font-semibold text-brand-green-deep dark:text-emerald-400">
                       admin
                     </span>
                   ) : null}
                 </p>
-                <p className="mt-0.5 truncate text-[11px] text-black/45 dark:text-white/50">
+                <p className="mt-0.5 truncate text-[12px] text-black/55 dark:text-white/60">
                   {u.email ?? "—"} · son giriş:{" "}
                   <span className="num">{shortDate(u.lastSignInAt)}</span>
                 </p>
@@ -116,10 +116,10 @@ export function AccessPanel({
                 className="group inline-flex shrink-0 items-center gap-2 disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <span
-                  className={`text-[9px] font-semibold uppercase tracking-[0.18em] ${
+                  className={`text-[12px] font-semibold ${
                     u.external
                       ? "text-bank-blue dark:text-blue-400"
-                      : "text-black/45 dark:text-white/50"
+                      : "text-black/55 dark:text-white/60"
                   }`}
                 >
                   {busy ? "…" : u.external ? "Kənar üzv" : "Ailə üzvü"}

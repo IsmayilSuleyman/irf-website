@@ -32,10 +32,10 @@ export function FounderModeCard({ initialOn }: { initialOn: boolean }) {
   };
 
   return (
-    <div className="rounded-2xl border border-black/10 bg-white/90 p-5 dark:border-white/10 dark:bg-white/10">
+    <div className="rounded-[14px] border border-black/10 bg-white/50 dark:border-white/10 dark:bg-white/[0.04] p-4">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+          <p className="text-[13px] font-semibold text-black/85 dark:text-white/90">
             Təsisçi rejimi
           </p>
           <p className="mt-1 text-sm font-medium text-ink dark:text-white/90">
@@ -60,14 +60,14 @@ export function FounderModeCard({ initialOn }: { initialOn: boolean }) {
           />
         </button>
       </div>
-      <ul className="mt-3 space-y-1 text-[11px] leading-5 text-black/50 dark:text-white/55">
+      <ul className="mt-3 space-y-1 text-[12px] leading-5 text-black/55 dark:text-white/60">
         <li>· Öz depozit sətrin kapital sayılır — ona günlük faiz hesablanmır.</li>
         <li>· Öz aldığın istiqrazlar xəzinə kağızıdır — kupon və nominal öhdəlik deyil.</li>
         <li>· Balans hesabatı və pul axını hamı üçün səni ayrıca «Təsisçi» kimi göstərir.</li>
         <li>· /bank səhifəndə depozit balansı əvəzinə təsisçi mövqeyi görünür.</li>
       </ul>
       {error ? (
-        <p className="mt-2 text-[11px] text-status-late dark:text-rose-400">{error}</p>
+        <p className="mt-2 text-[12px] text-status-late dark:text-rose-400">{error}</p>
       ) : null}
     </div>
   );

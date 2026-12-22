@@ -40,13 +40,13 @@ export function DebtNoticePanel({ debtors }: { debtors: Debtor[] }) {
   };
 
   return (
-    <section className="rounded-2xl border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10">
-      <header className="flex items-center justify-between gap-3 px-5 py-4">
+    <section className="rounded-[14px] border border-black/10 bg-white/50 dark:border-white/10 dark:bg-white/[0.04]">
+      <header className="flex items-center justify-between gap-3 px-4 py-4">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-bank-blue dark:text-blue-400">
-            İdarəetmə · Borc xatırlatması
+          <p className="text-[13px] font-semibold text-black/85 dark:text-white/90">
+            Borc xatırlatması
           </p>
-          <p className="mt-1 text-[12px] text-black/45 dark:text-white/50">
+          <p className="mt-1 text-[12px] text-black/55 dark:text-white/60">
             Borclulara &quot;borcunuzu ödəyin&quot; bildirişi göndər.
           </p>
         </div>
@@ -54,18 +54,18 @@ export function DebtNoticePanel({ debtors }: { debtors: Debtor[] }) {
           <button
             onClick={() => send({ all: true }, "all")}
             disabled={busy !== null}
-            className="shrink-0 rounded-full bg-bank-blue px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-white transition hover:bg-bank-blue-deep disabled:opacity-50"
+            className="shrink-0 rounded-full min-h-[36px] bg-bank-blue px-3.5 text-[13px] font-semibold text-white transition hover:bg-bank-blue-deep disabled:opacity-50"
           >
             {busy === "all" ? "Göndərilir..." : "Hamısına göndər"}
           </button>
         )}
       </header>
 
-      {msg && <div className="px-5 pb-2 text-xs text-brand-green-deep dark:text-emerald-400">{msg}</div>}
-      {error && <div className="px-5 pb-2 text-xs text-status-late dark:text-rose-400">{error}</div>}
+      {msg && <div className="px-4 pb-2 text-xs text-brand-green-deep dark:text-emerald-400">{msg}</div>}
+      {error && <div className="px-4 pb-2 text-xs text-status-late dark:text-rose-400">{error}</div>}
 
       {debtors.length === 0 ? (
-        <div className="px-5 py-6 text-center text-xs text-black/45 dark:text-white/50">
+        <div className="px-4 py-6 text-center text-xs text-black/55 dark:text-white/60">
           Borclu yoxdur.
         </div>
       ) : (
@@ -73,18 +73,18 @@ export function DebtNoticePanel({ debtors }: { debtors: Debtor[] }) {
           {debtors.map((d) => (
             <div
               key={d.name}
-              className="flex items-center justify-between gap-4 px-5 py-3"
+              className="flex items-center justify-between gap-4 px-4 py-3"
             >
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-ink dark:text-white/90">{d.name}</p>
-                <p className="mt-0.5 text-xs text-black/45 dark:text-white/50">
+                <p className="mt-0.5 text-xs text-black/55 dark:text-white/60">
                   Qalıq borc: {formatAzn(d.amount)}
                 </p>
               </div>
               <button
                 onClick={() => send({ holderName: d.name }, d.name)}
                 disabled={busy !== null}
-                className="shrink-0 rounded-full border border-black/10 dark:border-white/15 px-3 py-1.5 text-[11px] font-medium text-black/70 dark:text-white/75 transition hover:border-bank-blue hover:text-bank-blue dark:hover:text-blue-400 disabled:opacity-50"
+                className="shrink-0 rounded-full border border-black/10 dark:border-white/15 min-h-[36px] px-3.5 text-[12px] font-medium text-black/70 dark:text-white/75 transition hover:border-bank-blue hover:text-bank-blue dark:hover:text-blue-400 disabled:opacity-50"
               >
                 {busy === d.name ? "..." : "Göndər"}
               </button>

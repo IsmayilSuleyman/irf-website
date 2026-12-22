@@ -90,10 +90,10 @@ export function GoogleLinkCard({
   };
 
   return (
-    <div className="rounded-2xl border border-black/10 dark:border-white/10 bg-white/90 dark:bg-white/10 p-5">
+    <div className="glass p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+          <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
             Google ilə giriş
           </p>
           <p className="mt-1 text-sm text-ink dark:text-white/90">
@@ -113,7 +113,7 @@ export function GoogleLinkCard({
               type="button"
               disabled={busy}
               onClick={onUnlink}
-              className="shrink-0 rounded-lg border border-black/10 dark:border-white/15 px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-black/60 dark:text-white/70 transition hover:border-brand-red/40 hover:text-brand-red disabled:opacity-50"
+              className="shrink-0 rounded-lg border border-black/10 dark:border-white/15 px-3 py-2 text-[12px] font-semibold text-black/60 dark:text-white/70 transition hover:border-brand-red/40 hover:text-brand-red disabled:opacity-50"
             >
               {busy ? "…" : "Ayır"}
             </button>
@@ -127,7 +127,7 @@ export function GoogleLinkCard({
             type="button"
             disabled={busy}
             onClick={onLink}
-            className="shrink-0 rounded-lg bg-brand-green px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white transition hover:bg-brand-green-soft disabled:opacity-50"
+            className="shrink-0 rounded-lg bg-brand-green px-3 py-2 text-[12px] font-semibold text-white transition hover:bg-brand-green-soft disabled:opacity-50"
           >
             {busy ? "Google-a yönləndirilir…" : "Google hesabını bağla"}
           </button>
@@ -138,7 +138,7 @@ export function GoogleLinkCard({
           className={`mt-3 text-xs ${
             failed
               ? "text-brand-red dark:text-red-400"
-              : "text-brand-green dark:text-emerald-400"
+              : "text-brand-green-deep dark:text-emerald-400"
           }`}
         >
           {message}

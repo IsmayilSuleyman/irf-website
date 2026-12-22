@@ -32,16 +32,16 @@ function Leg({
     <div>
       <div className="flex items-center gap-2">
         <span aria-hidden className={`h-2 w-2 rounded-full ${dotClass}`} />
-        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
+        <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
           {label}
         </p>
       </div>
       <p className="num mt-2 text-[1.4rem] font-semibold leading-none tracking-[-0.02em] tabular-nums text-ink dark:text-white/90">
         {formatAmount(amountAzn)}
-        <span className="ml-0.5 text-[0.95rem] font-medium text-black/40 dark:text-white/45">₼</span>
+        <span className="ml-0.5 text-[0.95rem] font-medium text-black/55 dark:text-white/60">₼</span>
       </p>
       {meta ? (
-        <p className="mt-1.5 text-[11px] leading-5 text-black/45 dark:text-white/50">{meta}</p>
+        <p className="mt-1.5 text-[12px] leading-5 text-black/55 dark:text-white/60">{meta}</p>
       ) : null}
     </div>
   );
@@ -54,13 +54,11 @@ export function FounderHero({ founder }: { founder: FounderView }) {
   const marginUp = f.monthlyMarginAzn >= 0;
 
   return (
-    <section className="rounded-hero border border-black/10 bg-white/90 p-6 dark:border-white/10 dark:bg-white/10 sm:p-7">
+    <section className="glass p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-black/45 dark:text-white/50">
-          Təsisçi mövqeyi · bankın xalis dəyəri
-        </p>
+        <h1 className="card-label">Təsisçi mövqeyi · bankın xalis dəyəri</h1>
         <span
-          className={`num inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+          className={`num inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-[12px] font-semibold tabular-nums ${
             marginUp
               ? "bg-brand-green-mist text-status-paid dark:bg-brand-green/15 dark:text-emerald-400"
               : "bg-status-late-soft text-status-late dark:bg-status-late/20 dark:text-rose-400"
@@ -71,14 +69,14 @@ export function FounderHero({ founder }: { founder: FounderView }) {
       </div>
 
       <div
-        className={`num mt-3 font-semibold leading-none tracking-[-0.03em] ${
+        className={`num mt-3 font-bold leading-none tracking-[-0.025em] ${
           f.equityAzn >= 0 ? "text-ink dark:text-white/90" : "text-status-late dark:text-rose-400"
         }`}
         style={{ fontSize: "clamp(2.6rem, 7vw, 3.6rem)" }}
       >
-        <Odometer value={f.equityAzn} fractionDigits={2} suffix="₼" />
+        <Odometer value={f.equityAzn} fractionDigits={2} suffix={"\u00a0₼"} />
       </div>
-      <p className="mt-2 text-xs text-black/45 dark:text-white/50">
+      <p className="mt-2 text-xs text-black/55 dark:text-white/60">
         kapital {formatAzn(f.capitalAzn)} − kənar iştirakçılara vəd edilmiş faiz{" "}
         {formatAzn(f.promisedInterestAzn + f.bondDiscountAzn)}
         {f.loanInterestAheadAzn > 0 ? (
@@ -154,36 +152,36 @@ export function FounderHero({ founder }: { founder: FounderView }) {
       {/* The run-rate: what the book earns against what it promises. */}
       <div className="mt-5 grid grid-cols-1 gap-4 border-t border-black/10 pt-5 dark:border-white/10 sm:grid-cols-3">
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-black/45 dark:text-white/50">
+          <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
             Aylıq gəlir
           </p>
           <p className="num mt-1 text-[15px] font-semibold tabular-nums text-brand-green-deep dark:text-emerald-400">
             +{formatAzn(f.monthlyIncomeAzn)}
           </p>
-          <p className="mt-0.5 text-[11px] text-black/45 dark:text-white/50">
+          <p className="mt-0.5 text-[12px] text-black/55 dark:text-white/60">
             kredit cədvəllərində qalan faizin aylıq ortası
           </p>
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-black/45 dark:text-white/50">
+          <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
             Aylıq xərc
           </p>
           <p className="num mt-1 text-[15px] font-semibold tabular-nums text-status-late dark:text-rose-400">
             −{formatAzn(f.monthlyExpenseAzn)}
           </p>
-          <p className="mt-0.5 text-[11px] text-black/45 dark:text-white/50">
+          <p className="mt-0.5 text-[12px] text-black/55 dark:text-white/60">
             günlük faiz {formatAzn(f.monthlyDailyDepositInterestAzn)} · müddətli{" "}
             {formatAzn(f.monthlyTermInterestAzn)} · kupon {formatAzn(f.monthlyCouponAzn)}
           </p>
         </div>
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-black/45 dark:text-white/50">
+          <p className="text-[12px] font-medium text-black/60 dark:text-white/65">
             Vəd edilmiş faiz (bu gün)
           </p>
           <p className="num mt-1 text-[15px] font-semibold tabular-nums text-ink dark:text-white/90">
             {formatAzn(f.promisedInterestAzn)}
           </p>
-          <p className="mt-0.5 text-[11px] text-black/45 dark:text-white/50">
+          <p className="mt-0.5 text-[12px] text-black/55 dark:text-white/60">
             bonus {formatAzn(f.pendingBonusAzn)} · hesablaşılmamış{" "}
             {formatAzn(f.unsettledLedgerAzn)} · kupon {formatAzn(f.couponsRemainingAzn)}
           </p>
@@ -191,7 +189,7 @@ export function FounderHero({ founder }: { founder: FounderView }) {
       </div>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-black/10 pt-4 dark:border-white/10">
-        <p className="max-w-[60ch] text-[11px] leading-5 text-black/45 dark:text-white/50">
+        <p className="max-w-[60ch] text-[12px] leading-5 text-black/55 dark:text-white/60">
           Təsisçi rejimində öz depozitinə günlük faiz hesablanmır və öz
           istiqrazlarının kuponu xərc sayılmır
           {f.ownMonthlyCouponAzn > 0 ? ` (daxili ${formatAzn(f.ownMonthlyCouponAzn)}/ay)` : ""}

@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { m } from "framer-motion";
-import { usePathname } from "next/navigation";
 import { Logo } from "@/components/Logo";
 import { IsmayilBankMark } from "@/components/IsmayilBankLogo";
 import { NotificationsBell } from "@/components/NotificationsBell";
@@ -11,8 +10,7 @@ import { PrivacyToggle } from "@/components/PrivacyToggle";
 import { LogoutButton } from "@/components/LogoutButton";
 import { SettingsButton } from "@/components/SettingsButton";
 import { HEADER_DIVIDER, ICON_BTN } from "@/components/iconButton";
-import { FUND_TABS } from "@/components/fundTabs";
-import { usePendingNav } from "@/components/usePendingNav";
+import { HeaderTabs } from "@/components/HeaderTabs";
 
 // The Rifah Fondu header (dashboard + market + settings). One row: the logo,
 // from lg up the three places as text tabs (Portfelim · Bazar · Fond), and a
@@ -22,43 +20,6 @@ import { usePendingNav } from "@/components/usePendingNav";
 // included, so the cluster drops those. The gear (admin only) opens
 // Tənzimləmələr. No bottom border: the blurred background alone marks the
 // edge. Sticky from sm up; on phones it scrolls away with the page.
-
-function HeaderTabs({ fundView }: { fundView: boolean }) {
-  const pathname = usePathname();
-  const { pendingHref, go } = usePendingNav();
-  return (
-    <nav
-      aria-label="Bölmələr"
-      className="ml-2 mr-auto hidden items-center gap-0.5 lg:flex"
-    >
-      {FUND_TABS.map((tab) => {
-        const here = tab.isActive(pathname, fundView ? "fund" : null);
-        const current = pendingHref ? tab.href === pendingHref : here;
-        return (
-          <Link
-            key={tab.key}
-            href={tab.href}
-            onClick={go(tab.href, here)}
-            aria-current={current ? "page" : undefined}
-            className={`relative flex h-9 items-center rounded-full px-3.5 text-sm transition ${
-              current
-                ? "bg-brand-green/10 font-semibold text-brand-green-deep dark:bg-emerald-400/15 dark:text-emerald-400"
-                : "font-medium text-black/60 hover:text-black/85 dark:text-white/65 dark:hover:text-white/90"
-            }`}
-          >
-            {tab.label}
-            {pendingHref === tab.href ? (
-              <span
-                aria-hidden
-                className="ml-2 h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
-              />
-            ) : null}
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
 
 export function Header({
   dateLabel,
@@ -96,7 +57,7 @@ export function Header({
         >
           <Logo width={170} priority />
         </Link>
-        {isFamily ? <HeaderTabs fundView={fundView ?? false} /> : null}
+        {isFamily ? <HeaderTabs view={fundView ? "fund" : null} /> : null}
 
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
           <span className="num mr-1 hidden text-xs text-black/45 dark:text-white/50 lg:inline">
