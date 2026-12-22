@@ -113,7 +113,7 @@ export function CollapsibleCard({
 }) {
   const [open, toggle] = useRememberedOpen(storageKey);
   return (
-    <div className={`glass p-6 ${className ?? ""}`}>
+    <div className={`glass p-4 sm:p-6 ${className ?? ""}`}>
       <div className="flex items-center justify-between gap-3">
         {title}
         <div className="flex shrink-0 items-center gap-3">
@@ -122,7 +122,7 @@ export function CollapsibleCard({
         </div>
       </div>
       <CollapseBody open={open}>
-        <div className="flex flex-col gap-6 pt-6">{children}</div>
+        <div className="flex flex-col gap-4 pt-4">{children}</div>
       </CollapseBody>
     </div>
   );

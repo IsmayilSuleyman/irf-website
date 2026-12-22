@@ -11,6 +11,7 @@ import {
   YAxis,
 } from "recharts";
 import { usePrivacy } from "@/components/PrivacyProvider";
+import { REVEAL_LINE, useChartReveal } from "@/components/useChartReveal";
 import { formatAzn, formatGrouped } from "@/lib/portfolio";
 
 // The fund view's own value chart — the "Ümumfond dəyər tarixçəsi comes
@@ -140,6 +141,9 @@ export function FundValueChart({
   const down = periodPct != null && periodPct < 0;
   const trend = down ? RED : GREEN;
 
+  // Draws left to right when it scrolls into view, and again on a new window.
+  const reveal = useChartReveal(activeRange ?? "none");
+
   const fmt = (v: number) => (hidden ? "••••" : formatAzn(v));
 
   const rangeButton = (key: RangeKey, label: string, extraCls = "") => (
@@ -148,11 +152,7 @@ export function FundValueChart({
       type="button"
       onClick={() => setRange(key)}
       aria-pressed={activeRange === key}
-      className={`rounded-lg border px-2 py-1 text-[10px] font-medium tracking-[0.06em] transition sm:px-2.5 sm:text-[11px] ${extraCls} ${
-        activeRange === key
-          ? "border-brand-green bg-brand-green text-white shadow-sm"
-          : "border-brand-green/30 bg-white/60 dark:bg-white/5 text-black/55 dark:text-white/60 hover:border-brand-green hover:text-brand-green dark:hover:text-emerald-400"
-      }`}
+      className={`seg ${extraCls}`}
     >
       {label}
     </button>
@@ -160,11 +160,9 @@ export function FundValueChart({
 
   if (timed.length < 2) {
     return (
-      <div className="glass flex flex-col gap-2 p-6">
-        <div className="text-[11px] uppercase tracking-[0.16em] text-brand-green/80 sm:text-[14px] sm:tracking-[0.22em]">
-          Fondun dəyər tarixçəsi
-        </div>
-        <p className="py-8 text-center text-sm text-black/45 dark:text-white/50">
+      <div className="glass flex flex-col gap-2 p-4 sm:p-6">
+        <h2 className="card-label">Fondun dəyər tarixçəsi</h2>
+        <p className="py-8 text-center text-sm text-black/55 dark:text-white/60">
           Qeydlər hər dəqiqə avtomatik toplanır — ilk qrafik bir neçə
           saatdan sonra burada görünəcək.
         </p>
@@ -173,39 +171,35 @@ export function FundValueChart({
   }
 
   return (
-    <div className="glass flex flex-col gap-4 p-6">
+    <div className="glass flex flex-col gap-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="text-[11px] uppercase tracking-[0.16em] text-brand-green/80 sm:text-[14px] sm:tracking-[0.22em]">
-          Fondun dəyər tarixçəsi
-        </div>
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-          {periodPct != null ? (
-            <span
-              className={`num rounded-lg border px-2 py-1 text-[10px] font-semibold tracking-[0.06em] sm:px-3 sm:text-[11px] ${
-                periodPct >= 0
-                  ? "border-brand-green/30 bg-brand-green/10 text-brand-green dark:text-emerald-400"
-                  : "border-brand-red/30 bg-brand-red/10 text-brand-red dark:text-red-400"
-              }`}
-            >
-              {periodPct >= 0 ? "+" : ""}
-              {(periodPct * 100).toFixed(2)}%
-            </span>
-          ) : null}
-          {FINE_RANGES.map((r) => rangeButton(r.key, r.label))}
-          {/* The long windows are a desktop affordance — on a phone the
-              seven buttons would crowd the title row. */}
-          {hasDaily
-            ? LONG_RANGES.map((r) =>
-                rangeButton(r.key, r.label, "hidden sm:inline-flex"),
-              )
-            : null}
-        </div>
+        <h2 className="card-label">Fondun dəyər tarixçəsi</h2>
+        {periodPct != null ? (
+          <span
+            className={`num rounded-md px-2 py-0.5 text-[13px] font-semibold ${
+              periodPct >= 0
+                ? "bg-brand-green/15 text-brand-green-deep dark:text-emerald-400"
+                : "bg-brand-red/15 text-brand-red dark:text-red-400"
+            }`}
+          >
+            {periodPct >= 0 ? "+" : "−"}
+            {formatGrouped(Math.abs(periodPct) * 100, 2)}%
+          </span>
+        ) : null}
       </div>
 
-      <div className="h-56 sm:h-64">
+      <div
+        ref={reveal.boxRef}
+        className={`relative h-56 sm:h-64 ${reveal.className}`}
+        style={reveal.style}
+        onPointerDown={reveal.skip}
+      >
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart data={timed} margin={{ top: 6, right: 4, bottom: 0, left: 4 }}>
             <defs>
+              <clipPath id={reveal.clipId}>
+                <rect data-reveal="" x={-20} y={-20} width={0} height={600} />
+              </clipPath>
               <linearGradient id="fundValueFillUp" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stopColor={GREEN} stopOpacity={0.24} />
                 <stop offset="100%" stopColor={GREEN} stopOpacity={0} />
@@ -258,7 +252,7 @@ export function FundValueChart({
                       boxShadow: "0 8px 30px -12px rgba(0,0,0,0.3)",
                     }}
                   >
-                    <p className="text-[11px] text-black/50 dark:text-white/55">
+                    <p className="text-[12px] text-black/55 dark:text-white/60">
                       {fineActive
                         ? `${bakuDate(p.ts)}, ${bakuTime(p.ts)}`
                         : bakuDateYear(p.ts)}
@@ -274,14 +268,32 @@ export function FundValueChart({
               type="monotone"
               dataKey="value"
               stroke={trend}
-              strokeWidth={2.5}
+              strokeWidth={2}
               fill={down ? "url(#fundValueFillDown)" : "url(#fundValueFillUp)"}
               activeDot={{ r: 4, stroke: "#fff", strokeWidth: 1.5 }}
+              isAnimationActive={false}
+              className={REVEAL_LINE}
             />
           </AreaChart>
         </ResponsiveContainer>
+        {/* The tip of the line while it draws. */}
+        <span
+          ref={reveal.dotRef}
+          aria-hidden
+          className="pointer-events-none absolute -left-1 -top-1 h-2 w-2 rounded-full opacity-0"
+          style={{ background: trend, boxShadow: `0 0 0 4px ${trend}33` }}
+        />
       </div>
-      <p className="text-[10px] text-black/40 dark:text-white/45">
+      {/* The long windows are a desktop affordance (İsmayıl: "for pc only"). */}
+      <div className="no-scrollbar flex items-center gap-2 overflow-x-auto">
+        {FINE_RANGES.map((r) => rangeButton(r.key, r.label))}
+        {hasDaily
+          ? LONG_RANGES.map((r) =>
+              rangeButton(r.key, r.label, "hidden sm:inline-block"),
+            )
+          : null}
+      </div>
+      <p className="text-[12px] leading-relaxed text-black/55 dark:text-white/60">
         {fineActive
           ? "Hər dəqiqə avtomatik qeyd olunur — seans hərəkətləri daxil olmaqla, heroda gördüyün canlı rəqəmin özü."
           : "Uzun dövrlər gündəlik qeydlərdən qurulur: pay qiyməti × pay sayı, üstünə fondun cari borcu — canlı rəqəmlə eyni əsasda."}

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { AnimatePresence, m } from "framer-motion";
 import {
   formatAzn,
+  formatGrouped,
   formatMoney,
   formatUnits,
   formatUsd,
@@ -11,9 +12,15 @@ import {
   type Currency,
 } from "@/lib/portfolio";
 import { EXTENDED_META } from "@/components/extendedHoursMeta";
-import { ABOVE_SPARK, RowSpark } from "@/components/RowSpark";
+import { RowSpark } from "@/components/RowSpark";
 import { HoldingDetailChart } from "@/components/HoldingDetailChart";
 import { SparkRangeToggle } from "@/components/SparkRangeToggle";
+import {
+  OptionChip,
+  OptionLabel,
+  ViewOptions,
+  useMiniCharts,
+} from "@/components/ViewOptions";
 import { HoldingLogo } from "@/components/HoldingLogo";
 import {
   MomentumFactorRows,
@@ -65,11 +72,11 @@ type ColumnKey =
   | "extended";
 
 const COLUMNS: { key: ColumnKey; label: string }[] = [
-  { key: "value", label: "Ümumi Dəyəri" },
-  { key: "price", label: "Hazırki Qiymət" },
-  { key: "totalChange", label: "Ümumi Dəyişim" },
-  { key: "dayChange", label: "Günlük Dəyişim" },
-  { key: "percent", label: "Faizlə Dəyəri" },
+  { key: "value", label: "Ümumi dəyəri" },
+  { key: "price", label: "Hazırki qiymət" },
+  { key: "totalChange", label: "Ümumi dəyişim" },
+  { key: "dayChange", label: "Günlük dəyişim" },
+  { key: "percent", label: "Faizlə dəyəri" },
   { key: "shares", label: "Pay sayı" },
 ];
 
@@ -95,9 +102,8 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
   { key: "shares", label: "Pay sayı" },
 ];
 
-// Per-column display currency: the left toggle governs the value column
-// (value + total change), the right one the price column (price + day/
-// session change). Amounts are AZN-denominated end-to-end; conversion and
+// Per-column display currency: one toggle governs the value column (value +
+// total change), the other the price column (price + day/session change). Amounts are AZN-denominated end-to-end; conversion and
 // per-currency formatting live in lib/portfolio's single money layer.
 function CurrencyToggle({
   value,
@@ -120,9 +126,9 @@ function CurrencyToggle({
           type="button"
           onClick={() => onChange(c)}
           aria-pressed={value === c}
-          className={`num rounded-full px-1.5 py-px text-[10px] transition ${
+          className={`num min-h-[28px] min-w-[32px] rounded-full px-2 text-[13px] transition ${
             value === c
-              ? "bg-brand-green/15 font-semibold text-brand-green dark:text-emerald-400"
+              ? "bg-brand-green/15 font-semibold text-brand-green-deep dark:text-emerald-400"
               : "font-medium text-black/45 hover:text-black/70 dark:text-white/50 dark:hover:text-white/75"
           }`}
         >
@@ -159,7 +165,7 @@ function AnimatedFigure({
 }
 
 function formatSignedMoney(azn: number, currency: Currency): string {
-  const sign = azn > 0 ? "+" : azn < 0 ? "-" : "";
+  const sign = azn > 0 ? "+" : azn < 0 ? "−" : "";
   return `${sign}${formatMoney(Math.abs(azn), currency)}`;
 }
 
@@ -192,15 +198,15 @@ function ChangeBadge({
   const cls =
     variant === "filled"
       ? up
-        ? "border border-transparent bg-brand-green/15 text-brand-green dark:text-emerald-400"
+        ? "border border-transparent bg-brand-green/15 text-brand-green-deep dark:text-emerald-400"
         : "border border-transparent bg-brand-red/15 text-brand-red dark:text-red-400"
       : up
-        ? "border border-brand-green/40 text-brand-green dark:text-emerald-400"
+        ? "border border-brand-green/40 text-brand-green-deep dark:text-emerald-400"
         : "border border-brand-red/40 text-brand-red dark:text-red-400";
   const label = showAmount
     ? formatSignedMoney(amountAzn as number, currency)
-    : `${up ? "+" : ""}${(pct * 100).toFixed(1)}%`;
-  const base = `num inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${cls}`;
+    : `${up ? "+" : "−"}${formatGrouped(Math.abs(pct) * 100, 1)}%`;
+  const base = `num inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-medium sm:text-[12px] ${cls}`;
   if (!onToggle || !hasAmount) {
     return (
       <span className={base}>
@@ -316,15 +322,15 @@ export function AllocationList({
   // rendering (values in AZN, prices in USD).
   const [valueCur, setValueCur] = useState<Currency>("azn");
   const [priceCur, setPriceCur] = useState<Currency>("usd");
-  // Sort control: collapsed by default (value-desc = the historical order).
+  // Sort: value-desc is the historical order.
   // Picking the active key again flips direction.
-  const [sortOpen, setSortOpen] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("value");
   const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
   // Which window every row's backdrop sparkline draws.
   const [sparkRange, setSparkRange] = useState<SparkRange>(() =>
     initialSparkRange(Object.values(sparks ?? {})),
   );
+  const [miniCharts, toggleMiniCharts] = useMiniCharts();
   // Fresh sparklines fade in only once the viewer has switched windows.
   const [sparkSwitched, setSparkSwitched] = useState(false);
   // The drill-down chart's own window, shared by every open row (so
@@ -339,7 +345,7 @@ export function AllocationList({
   };
 
   if (!items || items.length === 0) {
-    return <div className="text-black/45 dark:text-white/50">Məlumat yoxdur.</div>;
+    return <div className="text-black/55 dark:text-white/60">Məlumat yoxdur.</div>;
   }
 
   const todayRanked = [...items].sort((a, b) => b.valueAzn - a.valueAzn);
@@ -409,175 +415,92 @@ export function AllocationList({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-1.5">
-        {COLUMNS.map((col) => {
-          const on = visible[col.key];
-          return (
-            <button
+      {/* Every view choice behind one button (sort, columns, currency, mini
+          charts). A sort other than the default names itself on the button. */}
+      <ViewOptions
+        note={
+          sortIsDefault
+            ? null
+            : `${activeSortLabel} ${sortDir === "desc" ? "↓" : "↑"}`
+        }
+      >
+        <OptionLabel>Sırala</OptionLabel>
+        <div className="flex flex-wrap gap-1.5">
+          {sortChoices.map((c) => {
+            const active = sortKey === c.key;
+            return (
+              <OptionChip
+                key={c.key}
+                on={active}
+                onClick={() => pickSort(c.key)}
+                title={
+                  active ? "İstiqaməti çevirmək üçün yenidən bas" : undefined
+                }
+              >
+                {c.label}
+                {active ? (sortDir === "desc" ? " ↓" : " ↑") : ""}
+              </OptionChip>
+            );
+          })}
+        </div>
+        <OptionLabel>Sütunlar</OptionLabel>
+        <div className="flex flex-wrap gap-1.5">
+          {COLUMNS.map((col) => (
+            <OptionChip
               key={col.key}
-              type="button"
+              on={visible[col.key]}
               onClick={() => toggle(col.key)}
-              aria-pressed={on}
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-                on
-                  ? "border-transparent bg-brand-green/15 text-brand-green dark:text-emerald-400"
-                  : "border-black/10 dark:border-white/15 text-black/45 dark:text-white/50 hover:text-black/70 dark:hover:text-white/75"
-              }`}
             >
               {col.label}
-            </button>
-          );
-        })}
-        {/* Momentum chip only renders when the engine has data to show. */}
-        {momentum && (
-          <button
-            type="button"
-            onClick={() => toggle("momentum")}
-            aria-pressed={visible.momentum}
-            className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-              visible.momentum
-                ? "border-transparent bg-brand-green/15 text-brand-green dark:text-emerald-400"
-                : "border-black/10 dark:border-white/15 text-black/45 dark:text-white/50 hover:text-black/70 dark:hover:text-white/75"
-            }`}
-          >
-            Momentum balı
-          </button>
-        )}
-        {/* Session chip appears only while an extended window is active;
-            its label follows the window (Gecə / Açılışdan əvvəl / …). */}
-        {extended && (
-          <button
-            type="button"
-            onClick={() => toggle("extended")}
-            aria-pressed={visible.extended}
-            className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-              visible.extended
-                ? "border-transparent bg-brand-green/15 text-brand-green dark:text-emerald-400"
-                : "border-black/10 dark:border-white/15 text-black/45 dark:text-white/50 hover:text-black/70 dark:hover:text-white/75"
-            }`}
-          >
-            {EXTENDED_META[extended.mode].label}
-          </button>
-        )}
-        {/* The sort toggle sits apart from the visibility chips (ml-auto):
-            those choose what a row shows, this chooses the order. While a
-            non-default sort is active the button names it even when the
-            options row is collapsed. */}
-        <button
-          type="button"
-          onClick={() => setSortOpen((o) => !o)}
-          aria-expanded={sortOpen}
-          className={`ml-auto inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-            sortOpen || !sortIsDefault
-              ? "border-transparent bg-brand-green/15 text-brand-green dark:text-emerald-400"
-              : "border-black/10 dark:border-white/15 text-black/45 dark:text-white/50 hover:text-black/70 dark:hover:text-white/75"
-          }`}
-        >
-          <svg
-            aria-hidden
-            viewBox="0 0 12 12"
-            className="h-3 w-3 fill-none stroke-current"
-            strokeWidth="1.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M3.5 2v8M3.5 10 1.8 8.2M3.5 10l1.7-1.8M8.5 10V2M8.5 2 6.8 3.8M8.5 2l1.7 1.8" />
-          </svg>
-          {sortIsDefault
-            ? "Sırala"
-            : `${activeSortLabel} ${sortDir === "desc" ? "↓" : "↑"}`}
-        </button>
-      </div>
-
-      {/* Native grid-rows collapse — same reasoning as the momentum
-          drill-down below: a JS height tween above the list reflows every
-          row per frame on phones. */}
-      <div
-        aria-hidden={!sortOpen}
-        className={`-mt-1.5 grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${
-          sortOpen ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
-        }`}
-      >
-        <div className="min-h-0 overflow-hidden">
-          <div className="flex flex-wrap items-center gap-1.5 pt-1.5">
-            <span className="text-[11px] font-medium text-black/45 dark:text-white/50">
-              Sırala:
-            </span>
-            {sortChoices.map((c) => {
-              const active = sortKey === c.key;
-              return (
-                <button
-                  key={c.key}
-                  type="button"
-                  onClick={() => pickSort(c.key)}
-                  aria-pressed={active}
-                  tabIndex={sortOpen ? undefined : -1}
-                  title={
-                    active
-                      ? "İstiqaməti çevirmək üçün yenidən bas"
-                      : undefined
-                  }
-                  className={`num rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-                    active
-                      ? "border-transparent bg-brand-green/15 text-brand-green dark:text-emerald-400"
-                      : "border-black/10 dark:border-white/15 text-black/45 dark:text-white/50 hover:text-black/70 dark:hover:text-white/75"
-                  }`}
-                >
-                  {c.label}
-                  {active ? (sortDir === "desc" ? " ↓" : " ↑") : ""}
-                </button>
-              );
-            })}
-          </div>
+            </OptionChip>
+          ))}
+          {/* Momentum chip only renders when the engine has data to show. */}
+          {momentum ? (
+            <OptionChip on={visible.momentum} onClick={() => toggle("momentum")}>
+              Momentum balı
+            </OptionChip>
+          ) : null}
+          {/* Session chip appears only while an extended window is active;
+              its label follows the window (Gecə / Açılışdan əvvəl / …). */}
+          {extended ? (
+            <OptionChip on={visible.extended} onClick={() => toggle("extended")}>
+              {EXTENDED_META[extended.mode].label}
+            </OptionChip>
+          ) : null}
+          {hasSparks ? (
+            <OptionChip on={miniCharts} onClick={toggleMiniCharts}>
+              Mini qrafik
+            </OptionChip>
+          ) : null}
         </div>
-      </div>
-
-      {/* The row over the list: the sparkline window picker pinned above
-          the sparkline column (phones: left, in flow — it wraps onto its
-          own line when the ₼/$ pair doesn't fit beside it), and the
-          per-column currency toggles mirroring the rows' number grid so
-          each sits above the column it governs. Each hides with what it
-          governs. */}
-      {(() => {
-        const valueColOn = visible.value || visible.totalChange;
-        const priceColOn =
-          visible.price ||
-          visible.dayChange ||
-          (extended != null && visible.extended);
-        const currencyOn = valueColOn || priceColOn;
-        if (!currencyOn && !hasSparks) return null;
-        return (
-          <div className="relative -my-1 flex flex-wrap items-center justify-end gap-x-2 gap-y-1.5 sm:min-h-[23px]">
-            {hasSparks && (
-              <div className={`mr-auto sm:mr-0 ${ABOVE_SPARK}`}>
-                <SparkRangeToggle value={sparkRange} onChange={pickSparkRange} />
-              </div>
-            )}
-            {currencyOn && (
-              <div className="grid grid-cols-[auto_56px] items-center gap-x-2 sm:grid-cols-[auto_64px] sm:gap-x-4">
-                <div className="flex justify-end">
-                  {valueColOn && (
-                    <CurrencyToggle
-                      value={valueCur}
-                      onChange={setValueCur}
-                      label="dəyər sütunu"
-                    />
-                  )}
-                </div>
-                <div className="flex justify-end">
-                  {priceColOn && (
-                    <CurrencyToggle
-                      value={priceCur}
-                      onChange={setPriceCur}
-                      label="qiymət sütunu"
-                    />
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        );
-      })()}
+        <OptionLabel>Valyuta</OptionLabel>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-[12px] text-black/70 dark:text-white/75">
+          <span className="inline-flex items-center gap-2">
+            Dəyər
+            <CurrencyToggle
+              value={valueCur}
+              onChange={setValueCur}
+              label="dəyər sütunu"
+            />
+          </span>
+          <span className="inline-flex items-center gap-2">
+            Qiymət
+            <CurrencyToggle
+              value={priceCur}
+              onChange={setPriceCur}
+              label="qiymət sütunu"
+            />
+          </span>
+        </div>
+        {hasSparks && miniCharts ? (
+          <>
+            <OptionLabel>Qrafik dövrü</OptionLabel>
+            <div>
+              <SparkRangeToggle value={sparkRange} onChange={pickSparkRange} />
+            </div>
+          </>
+        ) : null}
+      </ViewOptions>
 
       {/* Rows follow the chosen sort; the rank badge stays VALUE-ranked on
           purpose, so sorting by movers reads "the #5 holding is today's
@@ -623,8 +546,8 @@ export function AllocationList({
               <AnimatePresence initial={false}>
                 {visible.percent && (
                   <AnimatedFigure keyName="percent" inline>
-                    <span className="num whitespace-nowrap text-[11px] text-black/45 dark:text-white/50">
-                      {(item.percent * 100).toFixed(1)}%
+                    <span className="num whitespace-nowrap text-[12px] text-black/55 dark:text-white/60">
+                      {formatGrouped(item.percent * 100, 1)}%
                     </span>
                   </AnimatedFigure>
                 )}
@@ -635,7 +558,7 @@ export function AllocationList({
                   item.sharesHeld != null &&
                   item.sharesHeld > 0 && (
                     <AnimatedFigure keyName="shares" inline>
-                      <span className="num whitespace-nowrap text-[11px] text-black/45 dark:text-white/50">
+                      <span className="num whitespace-nowrap text-[12px] text-black/55 dark:text-white/60">
                         {formatUnits(item.sharesHeld)} pay
                       </span>
                     </AnimatedFigure>
@@ -646,9 +569,9 @@ export function AllocationList({
                   <AnimatedFigure keyName="momentum" inline>
                     <span
                       title="Momentum balı"
-                      className={`num shrink-0 rounded-md px-1.5 py-px text-[10px] font-medium ${scorePill(momoRow.score)}`}
+                      className={`num shrink-0 rounded-md px-1.5 py-px text-[12px] font-medium ${scorePill(momoRow.score)}`}
                     >
-                      {momoRow.score.toFixed(1)}
+                      {formatGrouped(momoRow.score, 1)}
                     </span>
                   </AnimatedFigure>
                 )}
@@ -664,7 +587,7 @@ export function AllocationList({
                   window so a switch remounts it (and fades it in). */}
               {/* An open row hands the curve to the drill-down's full chart,
                   so the backdrop fades out rather than drawing it twice. */}
-              {sparkSeries && sparkSeries.length > 1 ? (
+              {miniCharts && sparkSeries && sparkSeries.length > 1 ? (
                 <div
                   className={`transition-opacity duration-200 motion-reduce:transition-none ${
                     momoIsOpen ? "opacity-0" : "opacity-100"
@@ -737,7 +660,7 @@ export function AllocationList({
                         <span className="min-w-0 truncate text-lg font-semibold leading-tight text-black/85 dark:text-white/90">
                           {secondary}
                         </span>
-                        <span className="num shrink-0 text-xs font-medium tracking-wide text-black/45 dark:text-white/50">
+                        <span className="num shrink-0 text-xs font-medium tracking-wide text-black/55 dark:text-white/60">
                           {primary}
                         </span>
                       </span>
@@ -764,7 +687,7 @@ export function AllocationList({
                   <div className="mt-0.5 flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                     {secondary && (
                       <span
-                        className={`min-w-0 max-w-full truncate text-[11px] leading-tight text-black/45 dark:text-white/50 ${
+                        className={`min-w-0 max-w-full truncate text-[12px] leading-tight text-black/55 dark:text-white/60 ${
                           momoIsOpen ? "sm:hidden" : ""
                         }`}
                       >
@@ -780,17 +703,17 @@ export function AllocationList({
                   row 2 (total = filled, day = outlined). The price/day column is
                   a fixed width so the value + total-change column lands on the
                   same vertical line across every row regardless of price width. */}
-              {/* 64px track fits the iconed session pill in % mode so column
+              {/* 76px track fits the iconed session pill in % mode so column
                   toggling never overflows; AZN amount modes may extend into
                   the gap between the two number columns. */}
               {/* An open row moves these figures into the drill-down's
                   right column (above the factor pills). */}
               <div
-                className={`tile-figure grid shrink-0 grid-cols-[auto_56px] items-center gap-x-2 gap-y-1 text-right sm:grid-cols-[auto_64px] sm:gap-x-4 ${
+                className={`tile-figure grid shrink-0 grid-cols-[auto_60px] items-center gap-x-2 gap-y-1 text-right sm:grid-cols-[auto_76px] sm:gap-x-4 ${
                   momoIsOpen ? "hidden" : ""
                 }`}
               >
-                <div className="num text-xs font-medium text-black/85 dark:text-white/90 sm:text-[13px]">
+                <div className="num text-[12px] font-semibold text-black/85 dark:text-white/90 sm:text-[14px]">
                   <AnimatePresence initial={false}>
                     {visible.value && (
                       <AnimatedFigure
@@ -808,7 +731,7 @@ export function AllocationList({
                     )}
                   </AnimatePresence>
                 </div>
-                <div className="num text-xs text-black/45 dark:text-white/50 sm:text-[13px]">
+                <div className="num text-[12px] text-black/60 dark:text-white/65 sm:text-[14px]">
                   <AnimatePresence initial={false} mode="wait">
                     {showPrice && (
                       <AnimatedFigure
@@ -849,7 +772,7 @@ export function AllocationList({
                     {/* With the session toggle on, the extended pill takes the
                         day-change slot: session icon inside the pill + the
                         move vs the regular price. Clicking flips % ↔ AZN like
-                        the other badges (amount mode overflows the 64px track
+                        the other badges (amount mode overflows the 76px track
                         leftward into the column gap, same as the day badge). */}
                     {extQuote && extended ? (
                       <AnimatedFigure keyName="extChange">
@@ -886,9 +809,9 @@ export function AllocationList({
                       // toggling doesn't collapse this row.
                       <span
                         aria-hidden
-                        className="num invisible inline-flex items-center rounded-md border border-transparent px-1.5 py-0.5 text-[10px] font-medium"
+                        className="num invisible inline-flex items-center rounded-md border border-transparent px-1.5 py-0.5 text-[12px] font-medium sm:text-[12px]"
                       >
-                        +0.0%
+                        +0,0%
                       </span>
                     ) : null}
                   </AnimatePresence>
@@ -921,8 +844,8 @@ export function AllocationList({
                 >
                   <div className="min-h-0 overflow-hidden">
                     {momoIsOpen || momoOpen[item.name] != null ? (
-                      <>
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-4 pt-2 text-[11px] text-black/45 dark:text-white/50 sm:pl-12">
+                      <div className="mt-3 rounded-[14px] bg-black/5 p-3.5 dark:bg-white/[0.07] sm:p-4">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-black/55 dark:text-white/60">
                           <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 sm:hidden">
                             {secondaryExtras}
                           </span>
@@ -972,9 +895,9 @@ export function AllocationList({
                                 ? extQuote.priceUsd
                                 : item.priceUsd;
                           const FIG_LABEL =
-                            "text-[11px] text-black/45 dark:text-white/50";
+                            "text-[12px] text-black/55 dark:text-white/60";
                           return (
-                            <div className="grid gap-4 pb-1 pl-4 pr-2 pt-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-8 sm:pl-12">
+                            <div className="grid gap-4 pt-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:gap-7">
                               {hasChart ? (
                                 <div className="flex min-w-0 flex-col gap-2">
                                   <HoldingDetailChart
@@ -991,11 +914,7 @@ export function AllocationList({
                                         type="button"
                                         onClick={() => setDetailRange(r.key)}
                                         aria-pressed={active === r.key}
-                                        className={`num whitespace-nowrap rounded-md border px-1.5 py-0.5 text-[10px] font-medium tracking-[0.04em] transition ${
-                                          active === r.key
-                                            ? "border-brand-green bg-brand-green text-white"
-                                            : "border-brand-green/25 text-black/55 hover:border-brand-green hover:text-brand-green dark:text-white/60 dark:hover:text-emerald-400"
-                                        }`}
+                                        className="seg"
                                       >
                                         {r.label}
                                       </button>
@@ -1003,14 +922,14 @@ export function AllocationList({
                                     {windowPct != null ? (
                                       <span
                                         title="Seçilmiş dövr üzrə qiymət dəyişimi"
-                                        className={`num ml-auto rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+                                        className={`num ml-auto rounded-md px-1.5 py-0.5 text-[12px] font-semibold ${
                                           windowPct >= 0
-                                            ? "bg-brand-green/15 text-brand-green dark:text-emerald-400"
+                                            ? "bg-brand-green/15 text-brand-green-deep dark:text-emerald-400"
                                             : "bg-brand-red/15 text-brand-red dark:text-red-400"
                                         }`}
                                       >
-                                        {windowPct >= 0 ? "+" : ""}
-                                        {(windowPct * 100).toFixed(1)}%
+                                        {windowPct >= 0 ? "+" : "−"}
+                                        {formatGrouped(Math.abs(windowPct) * 100, 1)}%
                                       </span>
                                     ) : null}
                                   </div>
@@ -1081,7 +1000,7 @@ export function AllocationList({
                             </div>
                           );
                         })()}
-                      </>
+                      </div>
                     ) : null}
                   </div>
                 </div>
@@ -1095,7 +1014,7 @@ export function AllocationList({
           type="button"
           onClick={() => setShowAll((s) => !s)}
           aria-expanded={showAll}
-          className="mx-auto inline-flex w-fit items-center gap-1.5 rounded-full border border-brand-green/30 bg-brand-green/5 px-3.5 py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-brand-green transition hover:bg-brand-green/10 dark:text-emerald-400"
+className="mx-auto inline-flex min-h-[36px] w-fit items-center rounded-full border border-black/10 px-4 text-[12px] font-medium text-black/70 transition hover:border-brand-green hover:text-brand-green-deep dark:border-white/15 dark:text-white/75 dark:hover:text-emerald-400"
         >
           {showAll
             ? "Daha az ↑"

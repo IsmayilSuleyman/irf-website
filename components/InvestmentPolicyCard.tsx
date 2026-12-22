@@ -1,9 +1,9 @@
 import { Masked } from "@/components/Masked";
 import { SectorIcon } from "@/components/SectorIcon";
-import { ShowMore } from "@/components/ShowMore";
+import { FoldRow } from "@/components/FoldCard";
 import { CollapsibleCard } from "@/components/Collapsible";
 import { sectorColor } from "@/lib/sectorColors";
-import { formatAzn } from "@/lib/portfolio";
+import { formatAzn, formatGrouped } from "@/lib/portfolio";
 import {
   POLICY,
   evaluateCashRule,
@@ -23,7 +23,7 @@ import { isExtremeFear, type MarketSignals } from "@/lib/marketSignals";
 // portfolio = full track width (the largest limit is the 40% ETF floor).
 const BAR_SCALE = 0.5;
 
-const pct1 = (fraction: number): string => `${(fraction * 100).toFixed(1)}%`;
+const pct1 = (fraction: number): string => `${formatGrouped(fraction * 100, 1)}%`;
 const pct0 = (fraction: number): string => `${Math.round(fraction * 100)}%`;
 
 function SleeveBar({ row }: { row: SleeveRow }) {
@@ -42,11 +42,11 @@ function SleeveBar({ row }: { row: SleeveRow }) {
         satılmalı: <Masked mask="••••">{formatAzn(row.deltaAzn)}</Masked>
       </span>
     ) : row.status === "over" ? (
-      <span className="text-amber-600 dark:text-amber-400">
+      <span className="text-amber-700 dark:text-amber-400">
         limitdən artıq: <Masked mask="••••">{formatAzn(row.deltaAzn)}</Masked>
       </span>
     ) : row.status === "under" ? (
-      <span className="text-amber-600 dark:text-amber-400">
+      <span className="text-amber-700 dark:text-amber-400">
         hədəfə çatmır: <Masked mask="••••">{formatAzn(row.deltaAzn)}</Masked>
       </span>
     ) : null;
@@ -70,7 +70,7 @@ function SleeveBar({ row }: { row: SleeveRow }) {
           <span className="font-semibold text-black/85 dark:text-white/90">
             {pct1(row.actualPct)}
           </span>
-          <span className="ml-1.5 text-black/45 dark:text-white/50">
+          <span className="ml-1.5 text-black/55 dark:text-white/60">
             / {row.kind === "floor" ? "min" : "maks"} {pct0(row.limit)}
           </span>
         </div>
@@ -87,8 +87,8 @@ function SleeveBar({ row }: { row: SleeveRow }) {
           style={{ left: `${tickPct}%` }}
         />
       </div>
-      <div className="flex items-center justify-between gap-3 text-[11px]">
-        <span className="num text-black/45 dark:text-white/50">
+      <div className="flex items-center justify-between gap-3 text-[12px]">
+        <span className="num text-black/55 dark:text-white/60">
           <Masked mask="••••">{formatAzn(row.valueAzn)}</Masked>
         </span>
         {note && <span className="num">{note}</span>}
@@ -110,14 +110,14 @@ function ActionRow({
     tone === "negative"
       ? "bg-red-500/10 text-brand-red dark:text-red-400"
       : tone === "warn"
-        ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+        ? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
         : tone === "positive"
-          ? "bg-brand-green/10 text-brand-green dark:text-emerald-400"
+          ? "bg-brand-green/10 text-brand-green-deep dark:text-emerald-400"
           : "bg-black/5 text-black/70 dark:bg-white/10 dark:text-white/75";
   return (
     <li className="flex items-start gap-3 py-2">
       <span
-        className={`num mt-0.5 min-w-[64px] shrink-0 rounded-md px-2 py-0.5 text-center text-[11px] font-medium ${badgeCls}`}
+        className={`num mt-0.5 min-w-[64px] shrink-0 rounded-md px-2 py-0.5 text-center text-[12px] font-medium ${badgeCls}`}
       >
         {when}
       </span>
@@ -161,12 +161,10 @@ export function InvestmentPolicyCard({
     <CollapsibleCard
       storageKey="irf-fold-siyaset"
       title={
-        <div className="text-[11px] uppercase tracking-[0.16em] text-brand-green/80 sm:text-[14px] sm:tracking-[0.22em]">
-          İnvestisiya Siyasəti
-        </div>
+        <h2 className="card-label">İnvestisiya siyasəti</h2>
       }
       aside={
-        <div className="hidden text-[11px] text-black/45 dark:text-white/50 sm:block">
+        <div className="hidden text-[12px] text-black/55 dark:text-white/60 sm:block lg:hidden xl:block">
           Qüvvədə: {formatPolicyDate(POLICY.effectiveDate)}
         </div>
       }
@@ -179,14 +177,22 @@ export function InvestmentPolicyCard({
         ))}
       </ul>
 
-      {/* Everything below the allocation bars is detail — collapsed behind
-          "Daha çox" so the card's default face is just the policy vs. now. */}
-      <ShowMore>
+      {/* Everything below the allocation bars is detail: one line each until
+          opened, so the card's face is just the policy vs. now. */}
+      <div className="flex flex-col">
       {/* Rule-driven to-dos, chronological */}
-      <div className="border-t border-[color:var(--glass-border)] pt-4">
-        <div className="mb-1 text-[10px] uppercase tracking-[0.22em] text-brand-green/80">
-          Növbəti addımlar
-        </div>
+      <FoldRow
+        title="Növbəti addımlar"
+        aside={
+          cashRule.state === "excess" || report.breaches.length > 0 ? (
+            <span className="font-semibold text-amber-700 dark:text-amber-400">
+              diqqət tələb edir
+            </span>
+          ) : (
+            formatPolicyDate(report.nextContribution, "short")
+          )
+        }
+      >
         <ul className="flex flex-col divide-y divide-[color:var(--glass-border)]">
           {cashRule.state === "deploy" && (
             <ActionRow when="Bu ay" tone="positive">
@@ -260,18 +266,10 @@ export function InvestmentPolicyCard({
             </ActionRow>
           )}
         </ul>
-      </div>
+      </FoldRow>
 
       {/* §6 — the six-month unwind */}
-      <div className="border-t border-[color:var(--glass-border)] pt-4">
-        <div className="mb-2 flex items-center justify-between gap-3">
-          <div className="text-[10px] uppercase tracking-[0.22em] text-brand-green/80">
-            6 aylıq azaltma qrafiki
-          </div>
-          <div className="text-[11px] text-black/45 dark:text-white/50">
-            sen 2026 – fev 2027
-          </div>
-        </div>
+      <FoldRow title="6 aylıq azaltma qrafiki" aside="sen 2026 – fev 2027">
         {report.unwind.finished ? (
           <div className="text-[13px] text-black/55 dark:text-white/60">
             Qrafik başa çatıb — fərdi səhmlər bundan sonra rüblük ratçetlə
@@ -289,13 +287,13 @@ export function InvestmentPolicyCard({
               <Masked mask="••••">
                 {formatAzn(report.unwind.excessAzn)}
               </Masked>{" "}
-              <span className="text-black/45 dark:text-white/50">
+              <span className="text-black/55 dark:text-white/60">
                 · aylıq satış ≈{" "}
               </span>
               <Masked mask="••••">
                 {formatAzn(report.unwind.monthlySellAzn)}
               </Masked>{" "}
-              <span className="text-black/45 dark:text-white/50">
+              <span className="text-black/55 dark:text-white/60">
                 · qalan {report.unwind.monthsRemaining} ay
               </span>
             </div>
@@ -303,11 +301,11 @@ export function InvestmentPolicyCard({
               {report.unwind.schedule.map((m) => (
                 <span
                   key={m.date}
-                  className={`num rounded-lg border px-2.5 py-1 text-[11px] ${
+                  className={`num rounded-lg border px-2.5 py-1 text-[12px] ${
                     m.status === "past"
                       ? "border-transparent bg-black/5 text-black/45 dark:bg-white/10 dark:text-white/50"
                       : m.status === "next"
-                        ? "border-brand-green/40 bg-brand-green/5 font-medium text-brand-green dark:text-emerald-400"
+                        ? "border-brand-green/40 bg-brand-green/5 font-medium text-brand-green-deep dark:text-emerald-400"
                         : "border-[color:var(--glass-border)] text-black/70 dark:text-white/75"
                   }`}
                 >
@@ -315,58 +313,57 @@ export function InvestmentPolicyCard({
                 </span>
               ))}
             </div>
-            <div className="text-[11px] leading-snug text-black/45 dark:text-white/50">
+            <div className="text-[12px] leading-snug text-black/55 dark:text-white/60">
               Hər ayın ilk ticarət günü, bazar əmri ilə — bərpa, hesabat və ya
               xəbər gözlənilmir; səhmə inam satışı təxirə salmaq üçün səbəb
               deyil.
             </div>
           </div>
         )}
-      </div>
+      </FoldRow>
 
       {/* Salary → debts → invest cadence */}
-      <div className="border-t border-[color:var(--glass-border)] pt-4">
-        <div className="mb-2 text-[10px] uppercase tracking-[0.22em] text-brand-green/80">
-          Aylıq ritm
-        </div>
+      <FoldRow title="Aylıq ritm">
         <div className="grid grid-cols-3 gap-2">
-          <div className="flex flex-col gap-0.5 rounded-xl border border-[color:var(--glass-border)] p-3 text-center">
-            <div className="text-xs font-semibold text-black/85 dark:text-white/90">
+          <div className="flex flex-col gap-0.5 rounded-xl border border-[color:var(--glass-border)] p-2.5 text-center">
+            <div className="text-[13px] font-semibold text-black/85 dark:text-white/90">
               Ay sonu
             </div>
-            <div className="text-[11px] leading-snug text-black/45 dark:text-white/50">
+            <div className="text-[12px] leading-snug text-black/55 dark:text-white/60">
               Maaş daxil olur
             </div>
           </div>
-          <div className="flex flex-col gap-0.5 rounded-xl border border-[color:var(--glass-border)] p-3 text-center">
-            <div className="text-xs font-semibold text-black/85 dark:text-white/90">
+          <div className="flex flex-col gap-0.5 rounded-xl border border-[color:var(--glass-border)] p-2.5 text-center">
+            <div className="text-[13px] font-semibold text-black/85 dark:text-white/90">
               1–10
             </div>
-            <div className="text-[11px] leading-snug text-black/45 dark:text-white/50">
+            <div className="text-[12px] leading-snug text-black/55 dark:text-white/60">
               Borclar və öhdəliklər
             </div>
           </div>
-          <div className="flex flex-col gap-0.5 rounded-xl border border-brand-green/40 bg-brand-green/5 p-3 text-center">
-            <div className="text-xs font-semibold text-brand-green dark:text-emerald-400">
+          <div className="flex flex-col gap-0.5 rounded-xl border border-brand-green/40 bg-brand-green/5 p-2.5 text-center">
+            <div className="text-[13px] font-semibold text-brand-green-deep dark:text-emerald-400">
               15-i
             </div>
-            <div className="text-[11px] leading-snug text-black/45 dark:text-white/50">
+            <div className="text-[12px] leading-snug text-black/55 dark:text-white/60">
               İnvestisiya günü
             </div>
-            <div className="num text-[11px] font-medium text-brand-green dark:text-emerald-400">
+            <div className="num text-[12px] font-medium text-brand-green-deep dark:text-emerald-400">
               {formatPolicyDate(report.nextContribution, "short")}
             </div>
           </div>
         </div>
-      </div>
+      </FoldRow>
 
-      <div className="border-t border-[color:var(--glass-border)] pt-3 text-[11px] leading-snug text-black/45 dark:text-white/50">
+      <FoldRow title="Qaydalar">
+        <p className="text-[13px] leading-relaxed text-black/60 dark:text-white/65">
         Rebalans axını birtərəflidir: satış gəlirləri indeksə gedir, ETF payı
         digər səbətləri doldurmaq üçün heç vaxt satılmır. Qaydalara istənilən
         dəyişiklik {POLICY.coolingOffDays} günlük düşünmə müddəti tələb edir —
         qərar yazılı və tarixli olmalıdır.
+        </p>
+      </FoldRow>
       </div>
-      </ShowMore>
     </CollapsibleCard>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { AnimatePresence, m } from "framer-motion";
 import { Masked } from "@/components/Masked";
 import {
@@ -13,6 +13,12 @@ import { ASSET_ICONS } from "@/components/assetIcons";
 import { HoldingDetailChart } from "@/components/HoldingDetailChart";
 import { RowSpark } from "@/components/RowSpark";
 import { SparkRangeToggle } from "@/components/SparkRangeToggle";
+import {
+  OptionChip,
+  OptionLabel,
+  ViewOptions,
+  useMiniCharts,
+} from "@/components/ViewOptions";
 import { EXTENDED_META } from "@/components/extendedHoursMeta";
 import type { ExtendedMode } from "@/lib/marketHours";
 import type { AssetPosition } from "@/lib/personalAssets";
@@ -56,11 +62,6 @@ const COLUMNS: { key: ColumnKey; label: string }[] = [
   { key: "totalChange", label: "Ümumi dəyişim" },
   { key: "dayChange", label: "Günlük dəyişim" },
 ];
-
-// The mini charts behind the rows are off until the viewer asks for them
-// (İsmayıl, 2026-12: no graph on every surface); the choice is remembered on
-// the device. An opened row always has its own, larger chart.
-const MINI_CHART_KEY = "irf-mini-qrafik";
 
 type Row = {
   key: string;
@@ -208,37 +209,6 @@ function RankBadge({ rank, delta }: { rank: number; delta: number }) {
   );
 }
 
-function OptionLabel({ children }: { children: ReactNode }) {
-  return (
-    <span className="text-[12px] text-black/55 dark:text-white/60">{children}</span>
-  );
-}
-
-function OptionChip({
-  on,
-  onClick,
-  children,
-}: {
-  on: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={`min-h-[32px] rounded-full border px-3 text-[12px] font-medium transition ${
-        on
-          ? "border-transparent bg-brand-green/15 text-brand-green-deep dark:text-emerald-400"
-          : "border-black/10 text-black/60 hover:text-black/85 dark:border-white/15 dark:text-white/65 dark:hover:text-white/90"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
 /** One label-over-figure pair in an opened row. */
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -300,26 +270,7 @@ export function AssetHoldingsCard({
   );
   // Which rows have their detail drill-down open (AllocationList recipe).
   const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
-  const [optionsOpen, setOptionsOpen] = useState(false);
-  const optionsId = useId();
-  const [miniCharts, setMiniCharts] = useState(false);
-  useEffect(() => {
-    try {
-      if (window.localStorage.getItem(MINI_CHART_KEY) === "1")
-        setMiniCharts(true);
-    } catch {
-      // Blocked storage: the default stands.
-    }
-  }, []);
-  const toggleMiniCharts = () => {
-    const next = !miniCharts;
-    setMiniCharts(next);
-    try {
-      window.localStorage.setItem(MINI_CHART_KEY, next ? "1" : "0");
-    } catch {
-      // Not persisted: off again on the next visit.
-    }
-  };
+  const [miniCharts, toggleMiniCharts] = useMiniCharts();
   // Which window the charts draw: the rows' mini ones and an opened row's.
   const [sparkRange, setSparkRange] = useState<SparkRange>(() =>
     initialSparkRange([
@@ -446,76 +397,42 @@ export function AssetHoldingsCard({
         </span>
       </div>
 
-      {/* One button for every view choice, so the list itself starts right
-          under the card's title. */}
-      <div>
-        <button
-          type="button"
-          aria-expanded={optionsOpen}
-          aria-controls={optionsId}
-          onClick={() => setOptionsOpen((o) => !o)}
-          className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition ${
-            optionsOpen
-              ? "border-transparent bg-brand-green/15 text-brand-green-deep dark:text-emerald-400"
-              : "border-black/10 text-black/60 hover:text-black/85 dark:border-white/15 dark:text-white/65 dark:hover:text-white/90"
-          }`}
-        >
-          Görünüş
-          <svg
-            aria-hidden
-            viewBox="0 0 10 6"
-            className={`h-1.5 w-2.5 fill-none stroke-current transition-transform ${
-              optionsOpen ? "rotate-180" : ""
-            }`}
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="m1 1 4 4 4-4" />
-          </svg>
-        </button>
-        {optionsOpen ? (
-          <div
-            id={optionsId}
-            className="mt-2.5 grid grid-cols-1 items-center gap-x-3 gap-y-1.5 rounded-[14px] bg-black/5 p-3.5 dark:bg-white/[0.07] sm:grid-cols-[88px_minmax(0,1fr)] sm:gap-y-2.5"
-          >
-            <OptionLabel>Sütunlar</OptionLabel>
-            <div className="flex flex-wrap gap-1.5">
-              {COLUMNS.map((col) => (
-                <OptionChip
-                  key={col.key}
-                  on={visible[col.key]}
-                  onClick={() => toggle(col.key)}
-                >
-                  {col.label}
-                </OptionChip>
-              ))}
-              {hasSparks ? (
-                <OptionChip on={miniCharts} onClick={toggleMiniCharts}>
-                  Mini qrafik
-                </OptionChip>
-              ) : null}
+      <ViewOptions>
+        <OptionLabel>Sütunlar</OptionLabel>
+        <div className="flex flex-wrap gap-1.5">
+          {COLUMNS.map((col) => (
+            <OptionChip
+              key={col.key}
+              on={visible[col.key]}
+              onClick={() => toggle(col.key)}
+            >
+              {col.label}
+            </OptionChip>
+          ))}
+          {hasSparks ? (
+            <OptionChip on={miniCharts} onClick={toggleMiniCharts}>
+              Mini qrafik
+            </OptionChip>
+          ) : null}
+        </div>
+        <OptionLabel>Dəyişim</OptionLabel>
+        <div className="flex flex-wrap gap-1.5">
+          <OptionChip on={!allAmounts} onClick={() => allAmounts && flipAll()}>
+            Faizlə (%)
+          </OptionChip>
+          <OptionChip on={allAmounts} onClick={() => !allAmounts && flipAll()}>
+            Məbləğlə (₼)
+          </OptionChip>
+        </div>
+        {hasSparks && miniCharts ? (
+          <>
+            <OptionLabel>Qrafik dövrü</OptionLabel>
+            <div>
+              <SparkRangeToggle value={sparkRange} onChange={pickSparkRange} />
             </div>
-            <OptionLabel>Dəyişim</OptionLabel>
-            <div className="flex flex-wrap gap-1.5">
-              <OptionChip on={!allAmounts} onClick={() => allAmounts && flipAll()}>
-                Faizlə (%)
-              </OptionChip>
-              <OptionChip on={allAmounts} onClick={() => !allAmounts && flipAll()}>
-                Məbləğlə (₼)
-              </OptionChip>
-            </div>
-            {hasSparks && miniCharts ? (
-              <>
-                <OptionLabel>Qrafik dövrü</OptionLabel>
-                <div>
-                  <SparkRangeToggle value={sparkRange} onChange={pickSparkRange} />
-                </div>
-              </>
-            ) : null}
-          </div>
+          </>
         ) : null}
-      </div>
+      </ViewOptions>
 
       <ul className="flex flex-col divide-y divide-[color:var(--glass-border)]">
         {rows.map((row, i) => {

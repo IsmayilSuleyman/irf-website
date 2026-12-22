@@ -9,10 +9,10 @@ import {
 } from "@/lib/marketSignals";
 import { formatGrouped } from "@/lib/portfolio";
 
-// "Bazar siqnalları" slide for the Fond Portfeli pie-slot carousel: the CNN
+// "Siqnal" tab of Fond portfeli's analysis card: the CNN
 // Fear and Greed reading and the S&P 500's distance from its all-time high —
 // the two inputs of the investment policy's dip-buying trigger (§4). Shares
-// the carousel's h-72 footprint so flipping never shifts the layout.
+// the tabs' h-72 footprint so switching never shifts the layout.
 
 function zoneAz(fg: FearGreed): { label: string; pill: string } {
   const neutral = "bg-black/5 text-black/55 dark:bg-white/10 dark:text-white/60";
@@ -21,7 +21,7 @@ function zoneAz(fg: FearGreed): { label: string; pill: string } {
   if (r.includes("extreme fear") || (!r && byScore(0, 25)))
     return {
       label: "İfrat qorxu",
-      pill: "bg-brand-green/15 text-brand-green dark:text-emerald-400",
+      pill: "bg-brand-green/15 text-brand-green-deep dark:text-emerald-400",
     };
   if (r.includes("extreme greed") || (!r && byScore(76, 100)))
     return {
@@ -33,7 +33,7 @@ function zoneAz(fg: FearGreed): { label: string; pill: string } {
   if (r.includes("greed") || (!r && byScore(56, 75)))
     return {
       label: "Hərislik",
-      pill: "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+      pill: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
     };
   return { label: "Neytral", pill: neutral };
 }
@@ -54,34 +54,34 @@ export function MarketSignalsPanel({
   const zone = fg ? zoneAz(fg) : null;
 
   return (
-    <div className="flex h-72 w-full flex-col items-center justify-center gap-5 px-8">
-      <span className="text-[10px] uppercase tracking-[0.22em] text-black/45 dark:text-white/50">
+    <div className="flex h-72 w-full flex-col items-center justify-center gap-5 px-2">
+      <span className="text-[13px] font-medium text-black/60 dark:text-white/65">
         Bazar siqnalları
       </span>
-      <div className="flex w-full max-w-[16rem] flex-col gap-4">
+      <div className="flex w-full max-w-[17rem] flex-col gap-4">
         <div className="flex flex-col gap-0.5">
-          <span className="text-[11px] text-black/55 dark:text-white/60">
+          <span className="text-[12px] text-black/55 dark:text-white/60">
             CNN Fear and Greed indeksi
           </span>
           {fg && zone ? (
             <div className="flex items-baseline gap-2.5">
-              <span className="num text-3xl font-semibold text-black dark:text-white/90">
+              <span className="num text-3xl font-semibold text-black/85 dark:text-white/90">
                 {fg.score}
               </span>
               <span
-                className={`rounded-md px-2 py-0.5 text-[11px] font-medium ${zone.pill}`}
+                className={`rounded-md px-2 py-0.5 text-[12px] font-medium ${zone.pill}`}
               >
                 {zone.label}
               </span>
             </div>
           ) : (
-            <span className="text-sm text-black/45 dark:text-white/50">
+            <span className="text-sm text-black/55 dark:text-white/60">
               əlçatan deyil
             </span>
           )}
         </div>
         <div className="flex flex-col gap-0.5">
-          <span className="text-[11px] text-black/55 dark:text-white/60">
+          <span className="text-[12px] text-black/55 dark:text-white/60">
             S&amp;P 500 tarixi zirvədən
           </span>
           {sp ? (
@@ -89,31 +89,31 @@ export function MarketSignalsPanel({
               <span
                 className={`num text-3xl font-semibold ${
                   sp.drawdown <= -0.15
-                    ? "text-brand-green dark:text-emerald-400"
-                    : "text-black dark:text-white/90"
+                    ? "text-brand-green-deep dark:text-emerald-400"
+                    : "text-black/85 dark:text-white/90"
                 }`}
               >
                 {sp.drawdown >= 0
-                  ? "0.0%"
-                  : `−${(-sp.drawdown * 100).toFixed(1)}%`}
+                  ? "0,0%"
+                  : `−${formatGrouped(-sp.drawdown * 100, 1)}%`}
               </span>
-              <span className="num text-[11px] text-black/45 dark:text-white/50">
+              <span className="num text-[12px] text-black/55 dark:text-white/60">
                 {formatGrouped(sp.price, 0)} / zirvə{" "}
                 {formatGrouped(sp.allTimeHigh, 0)}
               </span>
             </div>
           ) : (
-            <span className="text-sm text-black/45 dark:text-white/50">
+            <span className="text-sm text-black/55 dark:text-white/60">
               əlçatan deyil
             </span>
           )}
         </div>
       </div>
       <span
-        className={`max-w-[16rem] text-center text-[10px] leading-relaxed ${
+        className={`max-w-[17rem] text-center text-[12px] leading-relaxed ${
           cashRule.state === "deploy"
-            ? "font-medium text-brand-green dark:text-emerald-400"
-            : "text-black/40 dark:text-white/45"
+            ? "font-medium text-brand-green-deep dark:text-emerald-400"
+            : "text-black/55 dark:text-white/60"
         }`}
       >
         {cashRule.state === "deploy"

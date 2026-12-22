@@ -1,259 +1,195 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
-import { formatUnits } from "@/lib/portfolio";
+import { formatAzn, formatUnits } from "@/lib/portfolio";
+import type { Side } from "@/components/market/OrderTicket";
 import type { BookLevel, MarketStatus } from "@/lib/market";
 
-const price2 = (n: number) => `${n.toFixed(2)} ₼`;
-const GREEN = "#16a34a";
-const RED = "#dc2626";
-
 type Order = { units: number; holderName: string };
-type Bar = {
+type Level = {
   price: number;
-  side: "buy" | "sell";
+  side: Side;
   fund: boolean;
   units: number | null; // null = unlimited (fund buyback)
   orders: Order[];
 };
 
-function aggregate(levels: BookLevel[], side: "buy" | "sell"): Bar[] {
-  const m = new Map<number, Bar>();
+function aggregate(levels: BookLevel[], side: Side): Level[] {
+  const byPrice = new Map<number, Level>();
   for (const l of levels) {
-    const e = m.get(l.price) ?? { price: l.price, side, fund: false, units: 0, orders: [] };
+    if (l.side !== side) continue;
+    const e = byPrice.get(l.price) ?? {
+      price: l.price,
+      side,
+      fund: false,
+      units: 0,
+      orders: [],
+    };
     e.units = (e.units ?? 0) + l.units;
     e.orders.push({ units: l.units, holderName: l.holderName });
-    m.set(l.price, e);
+    byPrice.set(l.price, e);
   }
-  return [...m.values()];
+  return [...byPrice.values()];
 }
 
-function barBackground(side: "buy" | "sell", fund: boolean) {
-  const color = side === "buy" ? GREEN : RED;
-  // Fund bars are striped so they read as standing market-maker liquidity.
-  return fund ? `repeating-linear-gradient(45deg, ${color} 0 5px, ${color}80 5px 10px)` : color;
-}
-
+/**
+ * Sifarişlər kitabçası as a price list: sellers on top (dearest first), the
+ * current price between, buyers below. Every row says who stands behind the
+ * price, and tapping it writes that price into the order form.
+ */
 export function OrderBook({
   book,
   status,
+  onPick,
 }: {
   book: BookLevel[];
   status: MarketStatus;
+  onPick: (side: Side, price: number) => void;
 }) {
-  const [selected, setSelected] = useState<Bar | null>(null);
-
-  useEffect(() => {
-    if (!selected) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSelected(null);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [selected]);
-
   const fundSellActive = status.fund_sell_capacity > 0;
-  const bid = status.satis; // fund buyback — you sell to the fund here
-  const ask = fundSellActive ? status.alis : null; // fund offer — you buy from the fund here
-  const current = status.unit_price;
 
-  const participants = [
-    ...aggregate(book.filter((b) => b.side === "buy"), "buy"),
-    ...aggregate(book.filter((b) => b.side === "sell"), "sell"),
-  ];
-
-  // The Fund is always-on liquidity, so show its quotes as bars too.
-  const fundBars: Bar[] = [
-    { price: bid, side: "buy", fund: true, units: null, orders: [] },
-    ...(ask != null
-      ? [{ price: ask, side: "sell", fund: true, units: status.fund_sell_capacity, orders: [] } as Bar]
+  // The Fund is always-on liquidity, so its quotes stand in the list too:
+  // it buys back at Satış, and sells at Alış while it has capacity.
+  const sellers: Level[] = [
+    ...(fundSellActive
+      ? [
+          {
+            price: status.alis,
+            side: "sell" as const,
+            fund: true,
+            units: status.fund_sell_capacity,
+            orders: [],
+          },
+        ]
       : []),
-  ];
-
-  const bars = [...fundBars, ...participants].sort((a, b) => a.price - b.price);
-
-  // Ordinal axis: one equal-width slot per distinct price (outliers can't crush it).
-  const axisPrices = Array.from(new Set([current, ...bars.map((b) => b.price)])).sort((a, b) => a - b);
-  const slotCount = Math.max(1, axisPrices.length);
-  const slotOf = new Map(axisPrices.map((p, i): [number, number] => [p, i]));
-  const pos = (p: number) => {
-    const i = slotOf.get(p) ?? axisPrices.filter((x) => x < p).length;
-    return ((i + 0.5) / slotCount) * 100;
-  };
-
-  const maxUnits = Math.max(
-    1,
-    ...(ask != null ? [status.fund_sell_capacity] : []),
-    ...participants.map((b) => b.units ?? 0),
-  );
-  const heightPct = (b: Bar) => (b.units == null ? 100 : (b.units / maxUnits) * 100);
-  const topLabel = (b: Bar) => (b.units == null ? "∞" : formatUnits(b.units));
+    ...aggregate(book, "sell"),
+  ].sort((a, b) => b.price - a.price);
+  const buyers: Level[] = [
+    {
+      price: status.satis,
+      side: "buy" as const,
+      fund: true,
+      units: null,
+      orders: [],
+    },
+    ...aggregate(book, "buy"),
+  ].sort((a, b) => b.price - a.price);
 
   return (
-    <div className="glass flex flex-col gap-5 p-6">
-      <div className="text-[11px] uppercase tracking-[0.16em] text-brand-green/80 sm:text-[14px] sm:tracking-[0.22em]">
-        Sifarişlər Kitabçası
+    <section className="glass flex min-w-0 flex-col gap-3 p-4 sm:p-6">
+      <div>
+        <h2 className="card-label">Sifarişlər kitabçası</h2>
+        <p className="mt-1.5 text-[12px] leading-relaxed text-black/55 dark:text-white/60">
+          Qiymətə toxunun — sifarişinizə yazılsın.
+        </p>
       </div>
 
-      {/* Fund quotes + current price (legend for the bars below) */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-green/10 px-2.5 py-1">
-          <span className="font-semibold text-brand-green dark:text-emerald-400">Fonda satış</span>
-          <span className="num text-brand-green dark:text-emerald-400">{price2(bid)}</span>
-          <span className="text-black/45 dark:text-white/50">· limitsiz</span>
-        </span>
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-black/[0.04] px-2.5 py-1">
-          <span className="text-[9px] uppercase tracking-[0.14em] text-black/45 dark:text-white/50">Hazırki</span>
-          <span className="num font-semibold text-black dark:text-white/90">{price2(current)}</span>
-        </span>
-        {ask != null ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-red/10 px-2.5 py-1">
-            <span className="font-semibold text-brand-red dark:text-red-400">Fonddan alış</span>
-            <span className="num text-brand-red dark:text-red-400">{price2(ask)}</span>
-            <span className="text-black/45 dark:text-white/50">· {formatUnits(status.fund_sell_capacity)}</span>
-          </span>
-        ) : (
-          <span className="inline-flex items-center rounded-full bg-black/[0.04] px-2.5 py-1 text-black/45 dark:text-white/50">
-            Fond hazırda satmır
-          </span>
-        )}
-      </div>
-
-      {/* Histogram: fund + participant orders by price (bars are clickable) */}
-      <div className="flex flex-col gap-1">
-        <div className="relative h-44">
-          {/* current price marker */}
-          <div
-            className="absolute bottom-0 top-0 w-px -translate-x-1/2 bg-black/40 dark:bg-white/40"
-            style={{ left: `${pos(current)}%` }}
-          />
-          {/* baseline */}
-          <div className="absolute inset-x-0 bottom-0 h-px bg-black/15 dark:bg-white/15" />
-          {/* bars */}
-          {bars.map((b, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={() => setSelected(b)}
-              aria-label={
-                b.fund
-                  ? `${b.side === "buy" ? "Fonda satış" : "Fonddan alış"} ${price2(b.price)}`
-                  : `${price2(b.price)} — ${formatUnits(b.units ?? 0)} pay, ${b.orders.length} sifariş`
-              }
-              className="group absolute bottom-0 w-4 -translate-x-1/2 cursor-pointer rounded-t shadow-sm transition hover:brightness-110 focus:outline-none focus-visible:ring-2 focus-visible:ring-black/40"
-              style={{
-                left: `${pos(b.price)}%`,
-                height: `${heightPct(b)}%`,
-                minHeight: "6px",
-                background: barBackground(b.side, b.fund),
-              }}
-            >
-              <span className="num pointer-events-none absolute -top-4 left-1/2 -translate-x-1/2 text-[9px] text-black/55 dark:text-white/60">
-                {topLabel(b)}
-              </span>
-            </button>
+      <GroupLabel>Satanlar</GroupLabel>
+      {sellers.length > 0 ? (
+        <ul className="flex flex-col gap-1">
+          {sellers.map((l) => (
+            <LevelRow key={`${l.fund}-${l.price}`} level={l} onPick={onPick} />
           ))}
-        </div>
-        {/* price axis: one label per slot */}
-        <div className="relative h-4">
-          {axisPrices.map((p, i) => (
-            <span
-              key={i}
-              className="num absolute -translate-x-1/2 text-[9px] text-black/45 dark:text-white/50"
-              style={{ left: `${pos(p)}%` }}
-            >
-              {p.toFixed(2)}
-            </span>
-          ))}
-        </div>
+        </ul>
+      ) : null}
+      {fundSellActive ? null : (
+        <p className="px-2 text-[12px] sm:px-3 text-black/55 dark:text-white/60">
+          Fond hazırda satmır.
+        </p>
+      )}
+
+      <div className="flex items-center gap-3 px-3">
+        <span className="h-px flex-1 bg-black/10 dark:bg-white/15" />
+        <span className="text-[12px] text-black/60 dark:text-white/65">
+          Hazırki{" "}
+          <span className="num font-semibold text-black/85 dark:text-white/90">
+            {formatAzn(status.unit_price)}
+          </span>
+        </span>
+        <span className="h-px flex-1 bg-black/10 dark:bg-white/15" />
       </div>
 
-      <p className="text-[10px] leading-relaxed text-black/45 dark:text-white/50">
-        Zolaqlı sütunlar Fondun daimi qiymətləridir, dolu sütunlar isə digər iştirakçıların
-        sifarişləri — ətraflı üçün üzərinə klikləyin.
-        {participants.length === 0 && " Hələ iştirakçı sifarişi yoxdur."}
-      </p>
+      <GroupLabel>Alanlar</GroupLabel>
+      <ul className="flex flex-col gap-1">
+        {buyers.map((l) => (
+          <LevelRow key={`${l.fund}-${l.price}`} level={l} onPick={onPick} />
+        ))}
+      </ul>
 
-      {selected && <OrderPopup bar={selected} status={status} onClose={() => setSelected(null)} />}
-    </div>
+      {book.length === 0 ? (
+        <p className="px-2 text-[12px] sm:px-3 text-black/55 dark:text-white/60">
+          Hələ iştirakçı sifarişi yoxdur.
+        </p>
+      ) : null}
+    </section>
   );
 }
 
-function OrderPopup({
-  bar,
-  status,
-  onClose,
+function GroupLabel({ children }: { children: string }) {
+  return (
+    <h3 className="-mb-1.5 px-2 sm:px-3 text-[12px] font-semibold text-black/60 dark:text-white/65">
+      {children}
+    </h3>
+  );
+}
+
+function LevelRow({
+  level,
+  onPick,
 }: {
-  bar: Bar;
-  status: MarketStatus;
-  onClose: () => void;
+  level: Level;
+  onPick: (side: Side, price: number) => void;
 }) {
-  const isBuy = bar.side === "buy";
-  const color = isBuy ? "text-brand-green dark:text-emerald-400" : "text-brand-red dark:text-red-400";
-
-  let title: string;
-  let meta: ReactNode;
-  let body: ReactNode = null;
-
-  if (bar.fund) {
-    title = isBuy ? "Fonda satış" : "Fonddan alış";
-    meta = <>Fond · {bar.units == null ? "limitsiz" : `${formatUnits(bar.units)} pay`}</>;
-    body = (
-      <p className="mt-3 border-t border-black/10 dark:border-white/15 pt-3 text-xs leading-relaxed text-black/55 dark:text-white/60">
-        {isBuy
-          ? "Fond payları bu qiymətə həmişə geri alır — istənilən vaxt limitsiz sata bilərsiniz."
-          : `Fond bu qiymətə ${formatUnits(status.fund_sell_capacity)} paya qədər satır.`}
-      </p>
-    );
-  } else {
-    title = isBuy ? "Alış sifarişi" : "Satış sifarişi";
-    meta = (
-      <>
-        Cəmi <span className="num text-black/70 dark:text-white/75">{formatUnits(bar.units ?? 0)}</span> pay ·{" "}
-        {bar.orders.length} sifariş
-      </>
-    );
-    const orders = [...bar.orders].sort((a, b) => b.units - a.units);
-    body = (
-      <div className="mt-4 flex flex-col gap-1.5 border-t border-black/10 dark:border-white/15 pt-3">
-        {orders.map((o, i) => (
-          <div key={i} className="flex items-center justify-between gap-3 text-xs">
-            <span className="truncate text-black/70 dark:text-white/75">{o.holderName || "Naməlum"}</span>
-            <span className="num shrink-0 text-black/45 dark:text-white/50">{formatUnits(o.units)} pay</span>
-          </div>
-        ))}
-      </div>
-    );
-  }
+  const buying = level.side === "buy";
+  const tone = buying
+    ? "text-brand-green-deep dark:text-emerald-400"
+    : "text-brand-red dark:text-red-400";
+  const orders = [...level.orders].sort((a, b) => b.units - a.units);
+  const units = level.units == null ? "limitsiz" : `${formatUnits(level.units)} pay`;
+  const action = buying ? "sat" : "al";
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      role="dialog"
-      aria-modal="true"
-      onClick={onClose}
-    >
-      <div className="absolute inset-0 bg-black/30 dark:bg-white/30 backdrop-blur-sm" />
-      <div
-        className="glass-strong relative w-full max-w-[260px] rounded-2xl p-5"
-        onClick={(e) => e.stopPropagation()}
+    <li>
+      <button
+        type="button"
+        onClick={() => onPick(buying ? "sell" : "buy", level.price)}
+        aria-label={`${formatAzn(level.price)} qiyməti ilə ${action} — ${
+          level.fund ? "Fond" : `${orders.length} sifariş`
+        }, ${units}`}
+        className={`flex min-h-[48px] w-full items-center gap-2 rounded-xl px-2 py-2 sm:gap-3 sm:px-3 text-left transition hover:bg-black/5 dark:hover:bg-white/10 ${
+          level.fund ? "bg-black/[0.035] dark:bg-white/[0.06]" : ""
+        }`}
       >
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Bağla"
-          className="absolute right-3 top-3 text-black/45 dark:text-white/50 transition hover:text-black/70 dark:hover:text-white/75"
-        >
-          ✕
-        </button>
-
-        <div className={`text-[11px] font-semibold ${color}`}>{title}</div>
-        <div className="mt-1">
-          <span className={`num text-2xl font-bold ${color}`}>{price2(bar.price)}</span>
-        </div>
-        <div className="mt-1 text-[11px] text-black/45 dark:text-white/50">{meta}</div>
-        {body}
-      </div>
-    </div>
+        <span className={`num w-[70px] shrink-0 whitespace-nowrap text-[15px] font-semibold ${tone}`}>
+          {formatAzn(level.price)}
+        </span>
+        <span className="min-w-0 flex-1 text-[13px] leading-snug text-black/85 dark:text-white/90">
+          {level.fund ? (
+            <>
+              {buying ? "Fonda satış" : "Fonddan alış"}
+              <span className="block text-[12px] text-black/55 dark:text-white/60">
+                {buying
+                  ? "Fond bu qiymətə həmişə geri alır"
+                  : "Fond bu qiymətə satır"}
+              </span>
+            </>
+          ) : (
+            orders.map((o, i) => (
+              <span key={i} className="block break-words">
+                {o.holderName || "Naməlum"}
+                {orders.length > 1 ? (
+                  <span className="num whitespace-nowrap text-[12px] text-black/55 dark:text-white/60">
+                    {" "}
+                    · {formatUnits(o.units)} pay
+                  </span>
+                ) : null}
+              </span>
+            ))
+          )}
+        </span>
+        <span className="num shrink-0 whitespace-nowrap text-[13px] text-black/60 dark:text-white/65">
+          {units}
+        </span>
+      </button>
+    </li>
   );
 }

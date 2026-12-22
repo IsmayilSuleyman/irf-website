@@ -78,19 +78,19 @@ export function DailySummaryCard({
   );
 
   return (
-    <article className="relative overflow-hidden rounded-2xl border border-brand-green/25 bg-[linear-gradient(135deg,#f4fbf6,#e5f4ea)] p-5 text-black/85 dark:bg-[linear-gradient(135deg,#0e1411,#18211b)] dark:text-white sm:p-6">
+    <article className="relative overflow-hidden rounded-[18px] border border-brand-green/25 bg-[linear-gradient(135deg,#f4fbf6,#e5f4ea)] p-4 text-black/85 dark:bg-[linear-gradient(135deg,#0e1411,#18211b)] dark:text-white sm:p-6">
       <div
         aria-hidden
         className="absolute -right-10 -top-14 h-40 w-40 rounded-full bg-brand-green/10 blur-2xl dark:bg-brand-green/15"
       />
       <div className="relative">
-        <p className="num text-[10px] font-semibold uppercase tracking-[0.22em] text-brand-green dark:text-emerald-400/90">
+        <p className="num text-[12px] font-semibold text-brand-green-deep dark:text-emerald-400">
           Günün icmalı · {dateLabel}
         </p>
-        <h3 className="mt-2 text-[clamp(1.15rem,2.6vw,1.45rem)] font-black tracking-[-0.03em]">
+        <h3 className="mt-2 text-[clamp(1.15rem,2.6vw,1.4rem)] font-bold leading-snug tracking-[-0.02em]">
           {title}
         </h3>
-        <p className="mt-2.5 text-[13px] leading-6 text-black/70 dark:text-white/85">
+        <p className="mt-2 text-[14px] leading-relaxed text-black/70 dark:text-white/85">
           {best ? (
             worst && worst.symbol !== best.symbol ? (
               <>

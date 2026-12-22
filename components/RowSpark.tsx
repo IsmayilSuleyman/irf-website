@@ -11,15 +11,6 @@ import type {} from "react";
 // the period's direction, unless the caller passes `up` (Günlük follows
 // the day badge — vs the previous close, like the ticker tiles). Pure SVG.
 
-/**
- * Pins a control (the range toggle) above the sparkline column from sm up:
- * its right edge on the curve's right edge. Phones keep it in flow (flex,
- * so the pill centers like the ₼/$ pills instead of riding a text line).
- * Keep in step with RowSpark's own right offsets below.
- */
-export const ABOVE_SPARK =
-  "flex items-center sm:absolute sm:inset-y-0 sm:right-44";
-
 // A switched window's fresh sparkline fades in. Script-driven on purpose:
 // a CSS animation restarts whenever React MOVES the node (every re-sort
 // would flicker the list). React re-runs ref callbacks on moved rows too,
