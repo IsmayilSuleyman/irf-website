@@ -16,6 +16,11 @@ import { formatAzn, formatGrouped } from "@/lib/portfolio";
 import { usePrivacy } from "@/components/PrivacyProvider";
 import { IsmayilBankMark } from "@/components/IsmayilBankLogo";
 import { useIsPhone } from "@/components/useIsPhone";
+import {
+  REVEAL_LINE,
+  REVEAL_LIVE,
+  useChartReveal,
+} from "@/components/useChartReveal";
 import type { ExtendedMode } from "@/lib/marketHours";
 
 type Point = {
@@ -70,11 +75,11 @@ function tooltipDate(ms: number): string {
 const RANGES = [
   { key: "1g", label: "1G", days: 1, fine: "day" },
   { key: "1h", label: "1H", days: 7, fine: "week" },
-  { key: "1m", label: "1 AY", days: 30, fine: "month" },
-  { key: "3m", label: "3 AY", days: 90, fine: null },
-  { key: "6m", label: "6 AY", days: 180, fine: null },
-  { key: "1y", label: "1 İL", days: 365, fine: null },
-  { key: "all", label: "BÜTÜN", days: null, fine: null },
+  { key: "1m", label: "1 ay", days: 30, fine: "month" },
+  { key: "3m", label: "3 ay", days: 90, fine: null },
+  { key: "6m", label: "6 ay", days: 180, fine: null },
+  { key: "1y", label: "1 il", days: 365, fine: null },
+  { key: "all", label: "Bütün", days: null, fine: null },
 ] as const;
 
 type RangeKey = (typeof RANGES)[number]["key"];
@@ -95,8 +100,8 @@ function bakuTime(ms: number): string {
 }
 
 const MODES = [
-  { key: "value", label: "SAHİBLİK DƏYƏRİ" },
-  { key: "price", label: "PAY QİYMƏTİ" },
+  { key: "value", label: "Portfelim" },
+  { key: "price", label: "Pay qiyməti" },
 ] as const;
 
 type ModeKey = (typeof MODES)[number]["key"];
@@ -557,6 +562,10 @@ export function PerformanceChart({
   const down = periodChange != null && periodChange < 0;
   const trend = down ? RED : GREEN;
 
+  // The line draws itself from left to right, again on every range or
+  // series change; live price refreshes don't replay it.
+  const reveal = useChartReveal(`${mode}-${activeRange}`);
+
   if (!hasValue && !hasPrice) {
     return (
       <div className="glass flex h-72 items-center justify-center text-black/45 dark:text-white/50">
@@ -588,9 +597,9 @@ export function PerformanceChart({
             ? "Seçilmiş dövr üzrə mənfəət/zərər (reallaşmış + reallaşmamış)"
             : "Seçilmiş dövr üzrə dəyişim"
         }
-        className={`num inline-flex items-center gap-1.5 rounded-lg border px-2 py-1.5 text-center text-[10px] font-semibold tracking-[0.06em] sm:px-3 sm:py-1 sm:text-[11px] sm:tracking-[0.08em] ${
+        className={`num inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-center text-[12px] font-semibold ${
           periodChange >= 0
-            ? "border-brand-green/30 bg-brand-green/10 text-brand-green dark:text-emerald-400"
+            ? "border-brand-green/30 bg-brand-green/10 text-brand-green-deep dark:text-emerald-400"
             : "border-brand-red/30 bg-brand-red/10 text-brand-red dark:text-red-400"
         } ${className}`}
       >
@@ -762,7 +771,7 @@ export function PerformanceChart({
           right; the range buttons sit below the plot (Yahoo-app
           composition, see bottom). */}
       <div className="mb-3 flex items-center justify-between gap-2 sm:mb-4 sm:flex-wrap">
-        <span className="whitespace-nowrap text-[11px] uppercase tracking-[0.16em] text-brand-green/80 sm:text-[14px] sm:tracking-[0.22em]">
+        <span className="whitespace-nowrap card-label">
           Tarixçə
         </span>
         <div className="flex items-center gap-2 sm:hidden">
@@ -778,11 +787,7 @@ export function PerformanceChart({
                   type="button"
                   onClick={() => setMode(m.key)}
                   aria-pressed={mode === m.key}
-                  className={`whitespace-nowrap rounded-lg border px-3 py-1 text-center text-[11px] font-medium tracking-[0.08em] transition ${
-                    mode === m.key
-                      ? "border-brand-green bg-brand-green text-white shadow-sm"
-                      : "border-brand-green/30 bg-white/60 dark:bg-white/5 text-black/55 dark:text-white/60 hover:border-brand-green hover:text-brand-green dark:hover:text-emerald-400"
-                  }`}
+                  className="seg"
                 >
                   {m.label}
                 </button>
@@ -798,7 +803,7 @@ export function PerformanceChart({
         <div
           role="group"
           aria-label="Seriya"
-          className="mb-4 flex rounded-[10px] border border-brand-green/30 bg-white/60 p-0.5 dark:bg-white/5 sm:hidden"
+          className="mb-4 flex rounded-full bg-black/5 p-[3px] dark:bg-white/10 sm:hidden"
         >
           {MODES.map((m) => (
             <button
@@ -806,10 +811,10 @@ export function PerformanceChart({
               type="button"
               onClick={() => setMode(m.key)}
               aria-pressed={mode === m.key}
-              className={`h-7 min-w-0 flex-1 whitespace-nowrap rounded-lg px-1.5 text-center text-[11px] font-medium tracking-[0.04em] transition ${
+              className={`h-8 min-w-0 flex-1 whitespace-nowrap rounded-full px-1.5 text-center text-[12px] font-semibold transition ${
                 mode === m.key
-                  ? "bg-brand-green text-white shadow-sm"
-                  : "text-black/55 dark:text-white/60"
+                  ? "bg-brand-green-deep text-white"
+                  : "text-black/60 dark:text-white/65"
               }`}
             >
               {m.label}
@@ -824,7 +829,12 @@ export function PerformanceChart({
       <div className="flex flex-col">
         {/* Shorter plot on phones — h-72 ate most of the viewport there;
             desktop keeps the full height. */}
-        <div className="relative h-52 sm:h-72">
+        <div
+          ref={reveal.boxRef}
+          className={`relative h-52 sm:h-72 ${reveal.className}`}
+          style={reveal.style}
+          onPointerDown={reveal.skip}
+        >
           {timed.length === 0 ? (
             <div className="flex h-full items-center justify-center text-sm text-black/45 dark:text-white/50">
               Bu dövr üçün məlumat yoxdur.
@@ -843,6 +853,9 @@ export function PerformanceChart({
               }}
               >
                 <defs>
+                  <clipPath id={reveal.clipId}>
+                    <rect data-reveal="" x={-20} y={-20} width={0} height={600} />
+                  </clipPath>
                   <linearGradient id="pcGain" x1="0" y1="0" x2="0" y2="1">
                     <stop offset="0%" stopColor={GREEN} stopOpacity={0.28} />
                     <stop offset="100%" stopColor={GREEN} stopOpacity={0.08} />
@@ -908,6 +921,7 @@ export function PerformanceChart({
                     dataKey="valueSolid"
                     stroke="none"
                     fill={down ? "url(#pcPriceDown)" : "url(#pcPriceUp)"}
+                    isAnimationActive={false}
                   />
                 )}
                 {mode === "value" &&
@@ -936,9 +950,11 @@ export function PerformanceChart({
                   type="monotone"
                   dataKey="valueSolid"
                   stroke={trend}
-                  strokeWidth={2.5}
+                  strokeWidth={2}
                   dot={false}
                   activeDot={{ r: 4, stroke: "#fff", strokeWidth: 1.5 }}
+                  isAnimationActive={false}
+                  className={REVEAL_LINE}
                 />
                 {/* Dashed live tail: last recorded close → the session price
                     the headline shows, in the session's identity color. */}
@@ -951,6 +967,7 @@ export function PerformanceChart({
                   dot={false}
                   activeDot={{ r: 4, stroke: "#fff", strokeWidth: 1.5 }}
                   isAnimationActive={false}
+                  className={REVEAL_LIVE}
                 />
                 {showInvested && (
                   <Line
@@ -961,6 +978,7 @@ export function PerformanceChart({
                     strokeDasharray="5 4"
                     dot={false}
                     activeDot={false}
+                    isAnimationActive={false}
                   />
                 )}
                 {markers.map((mk) => (
@@ -1025,12 +1043,19 @@ export function PerformanceChart({
               </ComposedChart>
             </ResponsiveContainer>
           )}
+          {/* The tip of the line while it draws. */}
+          <span
+            ref={reveal.dotRef}
+            aria-hidden
+            className="pointer-events-none absolute -left-1 -top-1 h-2 w-2 rounded-full opacity-0"
+            style={{ background: trend, boxShadow: `0 0 0 4px ${trend}33` }}
+          />
         </div>
         {/* Glyph key — identity is never color-alone: the marker shapes and
             line styles repeat here in words. Value mode only; price mode is a
             single self-named series. */}
         {mode === "value" && showInvested && timed.length > 0 ? (
-          <div className="order-last mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-black/40 dark:text-white/45 sm:order-none sm:mt-2 sm:gap-x-4">
+          <div className="order-last mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-black/55 dark:text-white/60 sm:order-none sm:mt-2 sm:gap-x-4">
             <span className="flex items-center gap-1.5">
               <span className="inline-block h-0.5 w-3 rounded sm:w-4" style={{ background: trend }} />
               Dəyər
@@ -1054,6 +1079,11 @@ export function PerformanceChart({
                 style={{ borderColor: trend }}
               />
               Zirvə
+              {ath ? (
+                <span className="num font-semibold text-black/85 dark:text-white/90">
+                  {fmt(ath.value)}
+                </span>
+              ) : null}
             </span>
           </div>
         ) : null}
@@ -1072,17 +1102,13 @@ export function PerformanceChart({
                 type="button"
                 onClick={() => setRange(r.key)}
                 aria-pressed={activeRange === r.key}
-                className={`shrink-0 whitespace-nowrap rounded-lg border px-1.5 py-1 text-center text-[10px] font-medium tracking-[0.05em] transition sm:px-3 sm:text-[11px] sm:tracking-[0.08em] ${
-                  activeRange === r.key
-                    ? "border-brand-green bg-brand-green text-white shadow-sm"
-                    : "border-transparent bg-transparent text-black/55 dark:text-white/60 hover:border-brand-green hover:text-brand-green dark:hover:text-emerald-400 sm:border-brand-green/30 sm:bg-white/60 sm:dark:bg-white/5"
-                }`}
+                className="seg"
               >
                 {r.label}
               </button>
             ))}
           </div>
-          <span className="hidden text-[10px] text-black/45 dark:text-white/50 sm:inline">
+          <span className="hidden text-[11px] text-black/50 dark:text-white/55 sm:inline">
             ₼
           </span>
       </div>

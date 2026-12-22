@@ -33,7 +33,13 @@ export function usePosterKit(): { assets: Assets | null; tick: number; family: s
 
   useEffect(() => {
     let alive = true;
-    const stack = getComputedStyle(document.body).fontFamily;
+    // Posters stay in Inter on every device: the site itself shows SF Pro on
+    // Apple ones, whose metrics the poster layout is not tuned for.
+    const inter = getComputedStyle(document.documentElement)
+      .getPropertyValue("--font-inter")
+      .trim();
+    const page = getComputedStyle(document.body).fontFamily;
+    const stack = inter ? `${inter}, ${page}` : page;
     setPosterFont(stack);
     setFamily(stack);
     const bump = () => {

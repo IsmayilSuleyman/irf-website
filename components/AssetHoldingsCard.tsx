@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { AnimatePresence, m } from "framer-motion";
 import { Masked } from "@/components/Masked";
 import {
@@ -10,7 +10,8 @@ import {
   formatUsd,
 } from "@/lib/portfolio";
 import { ASSET_ICONS } from "@/components/assetIcons";
-import { ABOVE_SPARK, RowSpark } from "@/components/RowSpark";
+import { HoldingDetailChart } from "@/components/HoldingDetailChart";
+import { RowSpark } from "@/components/RowSpark";
 import { SparkRangeToggle } from "@/components/SparkRangeToggle";
 import { EXTENDED_META } from "@/components/extendedHoursMeta";
 import type { ExtendedMode } from "@/lib/marketHours";
@@ -50,11 +51,16 @@ export type IrfHoldingSummary = {
 type ColumnKey = "value" | "price" | "totalChange" | "dayChange";
 
 const COLUMNS: { key: ColumnKey; label: string }[] = [
-  { key: "value", label: "Ümumi Dəyəri" },
-  { key: "price", label: "Hazırki Qiymət" },
-  { key: "totalChange", label: "Ümumi Dəyişim" },
-  { key: "dayChange", label: "Günlük Dəyişim" },
+  { key: "value", label: "Ümumi dəyəri" },
+  { key: "price", label: "Hazırki qiymət" },
+  { key: "totalChange", label: "Ümumi dəyişim" },
+  { key: "dayChange", label: "Günlük dəyişim" },
 ];
+
+// The mini charts behind the rows are off until the viewer asks for them
+// (İsmayıl, 2026-12: no graph on every surface); the choice is remembered on
+// the device. An opened row always has its own, larger chart.
+const MINI_CHART_KEY = "irf-mini-qrafik";
 
 type Row = {
   key: string;
@@ -68,6 +74,10 @@ type Row = {
   /** Price series per window for the row-backdrop sparkline. */
   sparks?: RowSparkSet;
   avgText: string | null;
+  /** Average purchase price in the sparklines' own unit (₼ for İRF, $ else). */
+  avgPrice: number | null;
+  /** Formats a price in that unit, for the opened row's chart. */
+  formatPrice: (v: number) => string;
   priceText: string | null;
   valueAzn: number;
   dayChangePct: number | null;
@@ -121,10 +131,10 @@ function ChangeBadge({
   const cls =
     variant === "filled"
       ? up
-        ? "border border-transparent bg-brand-green/15 text-brand-green dark:text-emerald-400"
+        ? "border border-transparent bg-brand-green/15 text-brand-green-deep dark:text-emerald-400"
         : "border border-transparent bg-brand-red/15 text-brand-red dark:text-red-400"
       : up
-        ? "border border-brand-green/40 text-brand-green dark:text-emerald-400"
+        ? "border border-brand-green/40 text-brand-green-deep dark:text-emerald-400"
         : "border border-brand-red/40 text-brand-red dark:text-red-400";
   // Amounts are personal — mask them; percentages stay visible app-wide.
   const label = showAmount ? (
@@ -132,9 +142,9 @@ function ChangeBadge({
       {`${(amountAzn as number) > 0 ? "+" : (amountAzn as number) < 0 ? "-" : ""}${formatAzn(Math.abs(amountAzn as number))}`}
     </Masked>
   ) : (
-    `${up ? "+" : ""}${(pct * 100).toFixed(1)}%`
+    `${up ? "+" : "−"}${formatGrouped(Math.abs(pct) * 100, 1)}%`
   );
-  const base = `num inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${cls}`;
+  const base = `num inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold ${cls}`;
   if (!onToggle || !hasAmount) {
     return <span className={base}>{label}</span>;
   }
@@ -198,6 +208,72 @@ function RankBadge({ rank, delta }: { rank: number; delta: number }) {
   );
 }
 
+function OptionLabel({ children }: { children: ReactNode }) {
+  return (
+    <span className="text-[12px] text-black/55 dark:text-white/60">{children}</span>
+  );
+}
+
+function OptionChip({
+  on,
+  onClick,
+  children,
+}: {
+  on: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`min-h-[32px] rounded-full border px-3 text-[12px] font-medium transition ${
+        on
+          ? "border-transparent bg-brand-green/15 text-brand-green-deep dark:text-emerald-400"
+          : "border-black/10 text-black/60 hover:text-black/85 dark:border-white/15 dark:text-white/65 dark:hover:text-white/90"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** One label-over-figure pair in an opened row. */
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div>
+      <dt className="text-[12px] leading-snug text-black/55 dark:text-white/60">
+        {label}
+      </dt>
+      <dd className="num mt-0.5 text-[13px] font-semibold text-black/85 dark:text-white/90">
+        {children}
+      </dd>
+    </div>
+  );
+}
+
+/** ₼ (masked in hide-amounts mode) and % together; the sign sets the tone. */
+function Change({ amount, pct }: { amount: number; pct: number | null }) {
+  const up = amount >= 0;
+  const pctText =
+    pct != null
+      ? `${pct >= 0 ? "+" : "−"}${formatGrouped(Math.abs(pct) * 100, 1)}%`
+      : null;
+  return (
+    <span
+      className={
+        up
+          ? "text-brand-green-deep dark:text-emerald-400"
+          : "text-brand-red dark:text-red-400"
+      }
+    >
+      <Masked mask="••••">{`${up ? "+" : "−"}${formatAzn(Math.abs(amount))}`}</Masked>
+      {pctText ? ` (${pctText})` : ""}
+    </span>
+  );
+}
+
 export function AssetHoldingsCard({
   positions,
   irf,
@@ -224,7 +300,27 @@ export function AssetHoldingsCard({
   );
   // Which rows have their detail drill-down open (AllocationList recipe).
   const [openRows, setOpenRows] = useState<Record<string, boolean>>({});
-  // Which window every row's backdrop sparkline draws.
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const optionsId = useId();
+  const [miniCharts, setMiniCharts] = useState(false);
+  useEffect(() => {
+    try {
+      if (window.localStorage.getItem(MINI_CHART_KEY) === "1")
+        setMiniCharts(true);
+    } catch {
+      // Blocked storage: the default stands.
+    }
+  }, []);
+  const toggleMiniCharts = () => {
+    const next = !miniCharts;
+    setMiniCharts(next);
+    try {
+      window.localStorage.setItem(MINI_CHART_KEY, next ? "1" : "0");
+    } catch {
+      // Not persisted: off again on the next visit.
+    }
+  };
+  // Which window the charts draw: the rows' mini ones and an opened row's.
   const [sparkRange, setSparkRange] = useState<SparkRange>(() =>
     initialSparkRange([
       irf?.sparks,
@@ -258,6 +354,8 @@ export function AssetHoldingsCard({
               irf.avgBuyAzn != null
                 ? `${formatGrouped(irf.avgBuyAzn, 2)}₼`
                 : null,
+            avgPrice: irf.avgBuyAzn,
+            formatPrice: (v: number) => `${formatGrouped(v, 2)}₼`,
             priceText: formatAzn(irf.priceAzn),
             valueAzn: irf.valueAzn,
             dayChangePct: irf.dayChangePct,
@@ -280,6 +378,8 @@ export function AssetHoldingsCard({
       units: p.units,
       sparks: sparks?.[p.symbol],
       avgText: p.avgBuyUsd != null ? `${formatGrouped(p.avgBuyUsd, 2)}$` : null,
+      avgPrice: p.avgBuyUsd ?? null,
+      formatPrice: (v: number) => `${formatGrouped(v, 2)}$`,
       priceText: p.priceUsd != null ? formatUsd(p.priceUsd) : null,
       valueAzn: p.valueAzn ?? 0,
       dayChangePct: p.dayChangePct,
@@ -310,19 +410,31 @@ export function AssetHoldingsCard({
   const flipMode = (setter: typeof setDayMode, key: string) =>
     setter((m) => ({ ...m, [key]: m[key] === "amount" ? "pct" : "amount" }));
 
+  // Every change pill at once; a single pill still flips on its own.
+  const allAmounts = rows.every(
+    (r) => dayMode[r.key] === "amount" && totalMode[r.key] === "amount",
+  );
+  const flipAll = () => {
+    const next = Object.fromEntries(
+      rows.map((r) => [r.key, allAmounts ? "pct" : "amount"] as const),
+    );
+    setDayMode(next);
+    setTotalMode(next);
+  };
+
   return (
-    <div className="glass flex flex-col gap-4 p-6">
+    <div className="glass flex flex-col gap-3 p-4 sm:p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="text-[11px] uppercase tracking-[0.16em] text-brand-green/80 sm:text-[14px] sm:tracking-[0.22em]">
+        <span className="card-label">
           Aktivlərim
         </span>
         <span className="num text-sm font-semibold text-black/85 dark:text-white/90">
           <Masked mask="••••">{formatAzn(totalValue)}</Masked>
           {totalPnl != null ? (
             <span
-              className={`ml-2 text-[11px] font-medium ${
+              className={`ml-2 text-[12px] font-semibold ${
                 totalPnl >= 0
-                  ? "text-brand-green dark:text-emerald-400"
+                  ? "text-brand-green-deep dark:text-emerald-400"
                   : "text-brand-red dark:text-red-400"
               }`}
             >
@@ -334,37 +446,76 @@ export function AssetHoldingsCard({
         </span>
       </div>
 
-      {/* Column chips — the AllocationList recipe. */}
-      <div className="flex flex-wrap gap-1.5">
-        {COLUMNS.map((col) => {
-          const on = visible[col.key];
-          return (
-            <button
-              key={col.key}
-              type="button"
-              onClick={() => toggle(col.key)}
-              aria-pressed={on}
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition ${
-                on
-                  ? "border-transparent bg-brand-green/15 text-brand-green dark:text-emerald-400"
-                  : "border-black/10 dark:border-white/15 text-black/45 dark:text-white/50 hover:text-black/70 dark:hover:text-white/75"
-              }`}
-            >
-              {col.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* The sparkline window picker, pinned above the sparkline column
-          (phones: left, in flow) — Fond Portfeli's placement. */}
-      {hasSparks && (
-        <div className="relative -my-1.5 flex sm:min-h-[23px]">
-          <div className={ABOVE_SPARK}>
-            <SparkRangeToggle value={sparkRange} onChange={pickSparkRange} />
+      {/* One button for every view choice, so the list itself starts right
+          under the card's title. */}
+      <div>
+        <button
+          type="button"
+          aria-expanded={optionsOpen}
+          aria-controls={optionsId}
+          onClick={() => setOptionsOpen((o) => !o)}
+          className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full border px-3 text-[12px] font-medium transition ${
+            optionsOpen
+              ? "border-transparent bg-brand-green/15 text-brand-green-deep dark:text-emerald-400"
+              : "border-black/10 text-black/60 hover:text-black/85 dark:border-white/15 dark:text-white/65 dark:hover:text-white/90"
+          }`}
+        >
+          Görünüş
+          <svg
+            aria-hidden
+            viewBox="0 0 10 6"
+            className={`h-1.5 w-2.5 fill-none stroke-current transition-transform ${
+              optionsOpen ? "rotate-180" : ""
+            }`}
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="m1 1 4 4 4-4" />
+          </svg>
+        </button>
+        {optionsOpen ? (
+          <div
+            id={optionsId}
+            className="mt-2.5 grid grid-cols-1 items-center gap-x-3 gap-y-1.5 rounded-[14px] bg-black/5 p-3.5 dark:bg-white/[0.07] sm:grid-cols-[88px_minmax(0,1fr)] sm:gap-y-2.5"
+          >
+            <OptionLabel>Sütunlar</OptionLabel>
+            <div className="flex flex-wrap gap-1.5">
+              {COLUMNS.map((col) => (
+                <OptionChip
+                  key={col.key}
+                  on={visible[col.key]}
+                  onClick={() => toggle(col.key)}
+                >
+                  {col.label}
+                </OptionChip>
+              ))}
+              {hasSparks ? (
+                <OptionChip on={miniCharts} onClick={toggleMiniCharts}>
+                  Mini qrafik
+                </OptionChip>
+              ) : null}
+            </div>
+            <OptionLabel>Dəyişim</OptionLabel>
+            <div className="flex flex-wrap gap-1.5">
+              <OptionChip on={!allAmounts} onClick={() => allAmounts && flipAll()}>
+                Faizlə (%)
+              </OptionChip>
+              <OptionChip on={allAmounts} onClick={() => !allAmounts && flipAll()}>
+                Məbləğlə (₼)
+              </OptionChip>
+            </div>
+            {hasSparks && miniCharts ? (
+              <>
+                <OptionLabel>Qrafik dövrü</OptionLabel>
+                <div>
+                  <SparkRangeToggle value={sparkRange} onChange={pickSparkRange} />
+                </div>
+              </>
+            ) : null}
           </div>
-        </div>
-      )}
+        ) : null}
+      </div>
 
       <ul className="flex flex-col divide-y divide-[color:var(--glass-border)]">
         {rows.map((row, i) => {
@@ -388,7 +539,7 @@ export function AssetHoldingsCard({
                     tile treatment, so it costs no horizontal space. Günlük
                     tints like the day badge (vs the previous close); keyed
                     by window so a switch remounts it (and fades it in). */}
-                {sparkSeries && sparkSeries.length > 1 ? (
+                {miniCharts && sparkSeries && sparkSeries.length > 1 ? (
                   <RowSpark
                     key={sparkRange}
                     values={sparkSeries}
@@ -423,7 +574,7 @@ export function AssetHoldingsCard({
                   </span>
                   <div className="flex min-w-0 flex-1 flex-col gap-0">
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="num min-w-0 truncate text-sm font-semibold leading-tight tracking-wide text-black/85 dark:text-white/90 sm:text-base">
+                      <span className="num min-w-0 truncate text-[15px] font-semibold leading-tight text-black/85 dark:text-white/90">
                         {row.symbol}
                       </span>
                       <svg
@@ -441,14 +592,14 @@ export function AssetHoldingsCard({
                     </span>
                     {/* Just the asset's name — the exact figures (maya, %,
                         units, avg) live in the drill-down below. */}
-                    <span className="mt-0.5 min-w-0 max-w-full truncate text-[11px] leading-tight text-black/45 dark:text-white/50">
+                    <span className="mt-0.5 min-w-0 max-w-full truncate text-[12px] leading-tight text-black/55 dark:text-white/60">
                       {row.name}
                     </span>
                   </div>
                 </div>
 
-                <div className="tile-figure grid shrink-0 grid-cols-[auto_56px] items-center gap-x-2 gap-y-1 text-right sm:grid-cols-[auto_64px] sm:gap-x-4">
-                  <div className="num text-xs font-medium text-black/85 dark:text-white/90 sm:text-[13px]">
+                <div className="tile-figure grid shrink-0 grid-cols-[auto_64px] items-center gap-x-2 gap-y-1 text-right sm:grid-cols-[auto_72px] sm:gap-x-4">
+                  <div className="num text-[13px] font-semibold text-black/85 dark:text-white/90">
                     <AnimatePresence initial={false}>
                       {visible.value && (
                         <AnimatedFigure keyName="value" inline>
@@ -457,7 +608,7 @@ export function AssetHoldingsCard({
                       )}
                     </AnimatePresence>
                   </div>
-                  <div className="num text-xs text-black/45 dark:text-white/50 sm:text-[13px]">
+                  <div className="num text-[13px] text-black/55 dark:text-white/60">
                     <AnimatePresence initial={false}>
                       {showPrice && (
                         <AnimatedFigure keyName="price" inline>
@@ -526,39 +677,62 @@ export function AssetHoldingsCard({
                     transition={{ duration: 0.22, ease: "easeOut" }}
                     className="overflow-hidden"
                   >
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 pl-4 pt-2.5 text-[11px] text-black/45 dark:text-white/50 sm:pl-12">
-                      <span>
-                        Ədəd:{" "}
-                        <span className="num text-black/70 dark:text-white/75">
+                    <div className="mt-3 flex flex-col gap-4 rounded-[14px] bg-black/5 p-4 dark:bg-white/[0.07]">
+                      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3">
+                        <Fact label="Ədəd">
                           <Masked mask="••">{formatUnits(row.units)}</Masked>
-                        </span>
-                      </span>
-                      {row.mayaAzn != null && (
-                        <span>
-                          Ödənilən məbləğ:{" "}
-                          <span className="num text-black/70 dark:text-white/75">
-                            <Masked mask="••••">
-                              {formatAzn(row.mayaAzn)}
-                            </Masked>
-                          </span>
-                        </span>
-                      )}
-                      {row.avgText && (
-                        <span>
-                          Ortalama alış qiyməti:{" "}
-                          <span className="num text-black/70 dark:text-white/75">
-                            {row.avgText}
-                          </span>
-                        </span>
-                      )}
-                      {totalValue > 0 && (
-                        <span>
-                          Portfel payı:{" "}
-                          <span className="num text-black/70 dark:text-white/75">
-                            {((row.valueAzn / totalValue) * 100).toFixed(1)}%
-                          </span>
-                        </span>
-                      )}
+                        </Fact>
+                        {row.mayaAzn != null && (
+                          <Fact label="Ödənilən məbləğ">
+                            <Masked mask="••••">{formatAzn(row.mayaAzn)}</Masked>
+                          </Fact>
+                        )}
+                        {row.avgText && (
+                          <Fact label="Ortalama alış qiyməti">{row.avgText}</Fact>
+                        )}
+                        {row.totalPnlAzn != null && (
+                          <Fact label="Ümumi dəyişim">
+                            <Change amount={row.totalPnlAzn} pct={row.totalPnlPct} />
+                          </Fact>
+                        )}
+                        {row.dayChangeAzn != null && (
+                          <Fact label="Günlük dəyişim">
+                            <Change amount={row.dayChangeAzn} pct={row.dayChangePct} />
+                          </Fact>
+                        )}
+                        {totalValue > 0 && (
+                          <Fact label="Portfel payı">
+                            {formatGrouped((row.valueAzn / totalValue) * 100, 1)}%
+                          </Fact>
+                        )}
+                      </dl>
+                      {availableSparkRanges([row.sparks]).length > 0 ? (
+                        <div className="flex flex-col gap-3">
+                          <div>
+                            <SparkRangeToggle
+                              value={sparkRange}
+                              onChange={pickSparkRange}
+                            />
+                          </div>
+                          {sparkSeries && sparkSeries.length > 1 ? (
+                            <HoldingDetailChart
+                              id={`asset-detail-${row.key}`}
+                              values={sparkSeries}
+                              avgPrice={row.avgPrice}
+                              up={
+                                sparkRange === "day" && row.dayChangePct != null
+                                  ? row.dayChangePct >= 0
+                                  : null
+                              }
+                              format={row.formatPrice}
+                            />
+                          ) : (
+                            <p className="text-[12px] text-black/55 dark:text-white/60">
+                              Bu dövr üçün qiymət məlumatı yoxdur.
+                            </p>
+                          )}
+                        </div>
+                      ) : null}
                     </div>
                   </m.div>
                 )}
@@ -569,7 +743,7 @@ export function AssetHoldingsCard({
       </ul>
 
       {showBuyHint && (
-        <p className="text-[11px] leading-relaxed text-black/45 dark:text-white/50">
+        <p className="text-[12px] leading-relaxed text-black/55 dark:text-white/60">
           SPY, IBIT, GLDM və SIVR — İRF paylarından ayrı saxlanılan şəxsi ETF
           aktivləri. Almaq və ya satmaq üçün İsmayıl ilə əlaqə saxlayın —
           sifarişlər şifahi qəbul olunur.

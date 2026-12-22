@@ -6,16 +6,22 @@ import { useEffect, useState, type ReactNode } from "react";
 // siyasəti and Satış siqnalları): a Gizlət / Göstər pill in the card's
 // header row folds the body away, and the choice is remembered per device
 // in localStorage — like the hide-amounts eye, but without a cookie round
-// trip. SSR renders every card open; a remembered "closed" applies right
-// after hydration. The body stays mounted (a native grid-rows collapse,
+// trip. SSR renders each card's default (open unless the card says
+// otherwise); the remembered choice applies right after hydration. The body stays mounted (a native grid-rows collapse,
 // the AllocationList recipe), so reopening costs no mount work.
 
-export function useRememberedOpen(storageKey: string): [boolean, () => void] {
-  const [open, setOpen] = useState(true);
+export function useRememberedOpen(
+  storageKey: string,
+  /** What a device that never chose sees (and the server renders). */
+  defaultOpen = true,
+): [boolean, () => void] {
+  const [open, setOpen] = useState(defaultOpen);
 
   useEffect(() => {
     try {
-      if (window.localStorage.getItem(storageKey) === "0") setOpen(false);
+      const stored = window.localStorage.getItem(storageKey);
+      if (stored === "0") setOpen(false);
+      else if (stored === "1") setOpen(true);
     } catch {
       // Private window / blocked storage: the card simply opens.
     }
@@ -47,7 +53,7 @@ export function CollapseButton({
       type="button"
       aria-expanded={open}
       onClick={onClick}
-      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-black/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-black/45 transition hover:text-black/75 dark:border-white/15 dark:text-white/50 dark:hover:text-white/80"
+      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-black/10 min-h-[28px] px-2.5 text-[12px] font-medium text-black/60 transition hover:text-black/85 dark:border-white/15 dark:text-white/65 dark:hover:text-white/80"
     >
       {open ? "Gizlət" : "Göstər"}
       <svg

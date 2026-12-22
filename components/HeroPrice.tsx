@@ -94,7 +94,7 @@ type FundProps = {
 };
 
 const changeTone = (n: number | null) =>
-  n == null ? "text-black/45 dark:text-white/50" : n >= 0 ? "text-brand-green dark:text-emerald-400" : "text-brand-red dark:text-red-400";
+  n == null ? "text-black/45 dark:text-white/50" : n >= 0 ? "text-brand-green-deep dark:text-emerald-400" : "text-brand-red dark:text-red-400";
 
 const changeText = (n: number | null) =>
   n == null ? null : `${n >= 0 ? "+" : ""}${formatAzn(n)}`;
@@ -125,7 +125,7 @@ export function Greeting({
           name drops to its own row below (so it never truncates); on
           desktop it stays inline. */}
       <div className="flex items-center justify-between gap-2">
-        <div className="text-[13px] font-semibold uppercase tracking-[0.22em] text-brand-green dark:text-emerald-400">
+        <div className="text-[13px] font-semibold uppercase tracking-[0.22em] text-brand-green-deep dark:text-emerald-400">
           Xoş gəldin,
           <span className="hero-name hidden sm:inline"> {holderName}</span>
         </div>
@@ -174,7 +174,7 @@ export function HeroPrice(props: PersonalProps | FundProps) {
         {/* Kept in lockstep with FundHero below — İsmayıl wants the big
             money figure a notch smaller in BOTH dashboard views. */}
         <div
-          className="num font-black leading-none tracking-tight"
+          className="num font-bold leading-none tracking-[-0.025em]"
           style={{ fontSize: "clamp(3rem, 9.35vw, 5.95rem)" }}
         >
           <Masked mask="••••">
@@ -253,7 +253,7 @@ function FundHero({
         {/* Sized for the fund view's two-thirds column, with the combined
             holders card taking the remaining third. */}
         <div
-          className="num font-black leading-none tracking-tight"
+          className="num font-bold leading-none tracking-[-0.025em]"
           style={{ fontSize: "clamp(2.5rem, 8vw, 4.5rem)" }}
         >
           <Masked mask="••••">
@@ -348,7 +348,7 @@ export function ChartSummary({
       <span className={changeTone(amount)}>{changeText(amount)}</span>
     );
     return (
-      <div className="num text-xs font-medium">
+      <div className="num text-[13px] font-semibold">
         {masked ? (
           <Masked mask="••••" className={MASK_TONE}>
             {amountNode}
@@ -370,12 +370,19 @@ export function ChartSummary({
     );
   };
 
-  const headline = <Odometer value={value} fractionDigits={2} suffix="₼" />;
+  const headline = (
+    <Odometer
+      value={value}
+      fractionDigits={2}
+      suffix="₼"
+      suffixClassName="ml-[0.15em] text-[0.62em] font-medium text-black/50 dark:text-white/55"
+    />
+  );
 
   return (
     <div className="mb-5 flex flex-col gap-2">
       <div
-        className="num font-black leading-none tracking-tight"
+        className="num font-bold leading-none tracking-[-0.025em]"
         style={{ fontSize: "clamp(2.34rem, 6.8vw, 3.4rem)" }}
       >
         {masked ? <Masked mask="••••">{headline}</Masked> : headline}
@@ -392,7 +399,7 @@ export function ChartSummary({
         {action ? <div className="hidden shrink-0 sm:block">{action}</div> : null}
       </div>
       {session ? <div className="sm:hidden">{session}</div> : null}
-      <div className="text-xs text-black/45 dark:text-white/50">
+      <div className="text-xs text-black/55 dark:text-white/60">
         <Masked mask="••">{formatUnits(units)}</Masked> pay · ortalama alış
         qiyməti{" "}
         <span className="text-black/70 dark:text-white/75">

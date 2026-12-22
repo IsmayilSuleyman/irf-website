@@ -1,9 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useTransition } from "react";
 import { m } from "framer-motion";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { Logo } from "@/components/Logo";
 import { IsmayilBankMark } from "@/components/IsmayilBankLogo";
 import { NotificationsBell } from "@/components/NotificationsBell";
@@ -11,76 +10,53 @@ import { ThemeButton } from "@/components/ThemeToggle";
 import { PrivacyToggle } from "@/components/PrivacyToggle";
 import { LogoutButton } from "@/components/LogoutButton";
 import { SettingsButton } from "@/components/SettingsButton";
-import { HEADER_DIVIDER, ICON_BTN, iconBtn } from "@/components/iconButton";
+import { HEADER_DIVIDER, ICON_BTN } from "@/components/iconButton";
+import { FUND_TABS } from "@/components/fundTabs";
+import { usePendingNav } from "@/components/usePendingNav";
 
-// The Rifah Fondu header (dashboard + market + settings). One row: the logo
-// on the left, a cluster of round icon buttons on the right —
-//   date · bell · theme · eye | Fond · İsmayılBank | settings · exit · account
-// The gear (admin only) opens Tənzimləmələr and leads the account group
-// (İsmayıl, on a screenshot of this cluster: "it shall sit here").
-// The Fond button is the Ümumfond switch (it replaced the "Mənim portfelim |
-// Ümumfond" segment that used to sit under the greeting): plain on the
-// personal view, lit green on the fund view, pressing it toggles between
-// the two. The round İsmayılBank mark leads to /bank (the old wordmark
-// button with "Hesabına keç" is gone — İsmayıl: "buttonize this, as we did
-// with the mobile version"). No bottom border: the blurred background alone
-// marks the edge. Sticky from sm up; on phones it scrolls away with the
-// page and the glass dock does the navigation.
+// The Rifah Fondu header (dashboard + market + settings). One row: the logo,
+// from lg up the three places as text tabs (Portfelim · Bazar · Fond), and a
+// cluster of round icon buttons on the right —
+//   date · bell · theme · eye | İsmayılBank · settings · exit · account
+// Below lg the glass dock does the navigation, the İsmayılBank switch
+// included, so the cluster drops those. The gear (admin only) opens
+// Tənzimləmələr. No bottom border: the blurred background alone marks the
+// edge. Sticky from sm up; on phones it scrolls away with the page.
 
-function FondToggle({ active }: { active: boolean }) {
-  const router = useRouter();
+function HeaderTabs({ fundView }: { fundView: boolean }) {
   const pathname = usePathname();
-  // The switch is a server render of the other dataset and takes a few
-  // seconds; with no feedback the button read as dead (İsmayıl, 2026-11-05).
-  // So for the whole navigation the button already shows where it is going
-  // (lit ↔ plain), a green arc spins on its rim, and the page under the
-  // header dims (globals.css, html[data-view-switching]).
-  const [pending, startTransition] = useTransition();
-  const shown = pending ? !active : active;
-
-  useEffect(() => {
-    if (!pending) return;
-    const root = document.documentElement;
-    root.dataset.viewSwitching = "";
-    return () => {
-      delete root.dataset.viewSwitching;
-    };
-  }, [pending]);
-
+  const { pendingHref, go } = usePendingNav();
   return (
-    <button
-      type="button"
-      aria-pressed={shown}
-      aria-busy={pending || undefined}
-      aria-label={
-        shown ? "Ümumfond açıqdır — Mənim portfelimə qayıt" : "Ümumfonda keç"
-      }
-      title="Ümumfond"
-      onClick={() => {
-        if (pending) return;
-        startTransition(() => {
-          router.push(active ? pathname : `${pathname}?view=fund`, {
-            scroll: false,
-          });
-        });
-      }}
-      // Phones switch views from the dock's Fond tab; the header button is
-      // the desktop control.
-      className={`${iconBtn(shown)} relative hidden sm:inline-flex`}
+    <nav
+      aria-label="Bölmələr"
+      className="ml-2 mr-auto hidden items-center gap-0.5 lg:flex"
     >
-      <img
-        src="/images/irf-mark.png"
-        alt=""
-        aria-hidden
-        className="h-[18px] w-[18px]"
-      />
-      {pending ? (
-        <span
-          aria-hidden
-          className="pointer-events-none absolute -inset-px animate-spin rounded-full border-2 border-transparent border-t-brand-green dark:border-t-emerald-400"
-        />
-      ) : null}
-    </button>
+      {FUND_TABS.map((tab) => {
+        const here = tab.isActive(pathname, fundView ? "fund" : null);
+        const current = pendingHref ? tab.href === pendingHref : here;
+        return (
+          <Link
+            key={tab.key}
+            href={tab.href}
+            onClick={go(tab.href, here)}
+            aria-current={current ? "page" : undefined}
+            className={`relative flex h-9 items-center rounded-full px-3.5 text-sm transition ${
+              current
+                ? "bg-brand-green/10 font-semibold text-brand-green-deep dark:bg-emerald-400/15 dark:text-emerald-400"
+                : "font-medium text-black/60 hover:text-black/85 dark:text-white/65 dark:hover:text-white/90"
+            }`}
+          >
+            {tab.label}
+            {pendingHref === tab.href ? (
+              <span
+                aria-hidden
+                className="ml-2 h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+              />
+            ) : null}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }
 
@@ -96,8 +72,7 @@ export function Header({
   /** false for an external member on /market: the logo leads back to his
    *  bank page instead of the family portfolio, and there is no portal. */
   isFamily?: boolean;
-  /** The dashboard passes which view is on; the Fond toggle renders only
-   *  then (the market page has no view to switch). */
+  /** Which dashboard view is on, for the tabs' lit state. */
   fundView?: boolean;
   /** Show the hide-amounts eye (needs a PrivacyProvider above). */
   privacy?: boolean;
@@ -111,7 +86,7 @@ export function Header({
       initial={{ opacity: 0, y: -12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-      className="relative z-40 -mx-6 mb-6 bg-white/55 px-6 backdrop-blur-md dark:bg-white/5 sm:sticky sm:top-0 sm:mb-8"
+      className="relative z-40 -mx-6 mb-6 bg-white/70 px-6 backdrop-blur-md dark:bg-[#121915]/75 sm:sticky sm:top-0 sm:mb-8"
     >
       <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-3 py-3.5 sm:py-4">
         <Link
@@ -121,6 +96,7 @@ export function Header({
         >
           <Logo width={170} priority />
         </Link>
+        {isFamily ? <HeaderTabs fundView={fundView ?? false} /> : null}
 
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
           <span className="num mr-1 hidden text-xs text-black/45 dark:text-white/50 lg:inline">
@@ -130,24 +106,19 @@ export function Header({
           <ThemeButton />
           {privacy ? <PrivacyToggle size="header" /> : null}
 
-          {fundView != null || isFamily ? (
-            <span aria-hidden className={HEADER_DIVIDER} />
-          ) : null}
-          {fundView != null ? <FondToggle active={fundView} /> : null}
+          <span aria-hidden className={HEADER_DIVIDER} />
+          {/* Below lg the dock carries this switch. */}
           <Link
             href="/bank"
             aria-label="İsmayılBank hesabına keç"
             title="İsmayılBank"
-            className={ICON_BTN}
+            className={`${ICON_BTN} max-lg:hidden`}
           >
             <IsmayilBankMark size={18} />
           </Link>
-
-          <span aria-hidden className={HEADER_DIVIDER} />
           {settings ? (
-            // A phone row holds five buttons beside the logo. With the eye
-            // (dashboard) the row is full, so there the gear is a desktop
-            // button; phones reach settings from the pages without the eye
+            // With the eye (dashboard) the gear is a desktop button; phones
+            // reach settings from the pages without the eye
             // (Bazar) and from the line under İdarəetmə on /bank.
             <SettingsButton className={privacy ? "hidden sm:inline-flex" : ""} />
           ) : null}

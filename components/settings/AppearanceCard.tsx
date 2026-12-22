@@ -89,7 +89,7 @@ export function AppearanceCard() {
               key={o.mode}
               type="button"
               aria-pressed={on}
-              onClick={() => setMode(o.mode)}
+              onClick={(e) => setMode(o.mode, e.currentTarget)}
               className={`${SEGMENT} ${on ? SEGMENT_ON : SEGMENT_OFF}`}
             >
               {o.icon}

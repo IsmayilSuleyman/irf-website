@@ -975,9 +975,7 @@ export default async function DashboardPage({
 
   return (
     <PrivacyProvider initialHidden={amountsHidden}>
-    <main className="px-6 pb-24">
-      {/* The header carries every control now: the eye, the Fond toggle
-          (Ümumfond switch) and the round İsmayılBank mark in its cluster. */}
+    <main className="px-4 pb-10 sm:px-6 lg:pb-24">
       <Header
         dateLabel={dateLabel}
         fundView={fundView}
@@ -997,14 +995,14 @@ export default async function DashboardPage({
       >
       <div className="mx-auto flex max-w-5xl flex-col gap-6">
         {/* Greeting. On phones the live strip rides under it — one line that
-            glides, expanding into the tiles card (İsmayıl's "125"). Desktop
-            has no strip: the Bazar rail card beside the statement plays that
-            role. The view switch left this row for the header's Fond button
-            and the phone dock. */}
+            glides, expanding into the tiles card (İsmayıl's "125"). From lg
+            up there is no strip: the Bazar rail card beside the statement
+            plays that role. The view switch lives in the header's tabs and
+            the glass dock. */}
         <MotionSection id="icmal" className="flex flex-col gap-5">
           <Greeting holderName={holder.name} />
           {fundView ? null : (
-            <div className="sm:hidden">
+            <div className="lg:hidden">
               <TickerSlot
                 tickers={tickersPromise}
                 render={(marketTicker, holdingsTicker) => (
@@ -1366,7 +1364,7 @@ export default async function DashboardPage({
           </>
         ) : (
           /* Personal view. Desktop: a main column (Tarixçə, Aktivlərim,
-             Xəbərlər, Borclar) and a sticky right rail (the Bazar card,
+             Borclar, Xəbərlər) and a sticky right rail (the Bazar card,
              Gündəlik mükafat, the Google card). Phones: one column in
              İsmayıl's order — Tarixçə, Aktivlərim, Xəbərlər, Mükafat,
              Google, Borclar — which the two wrappers deliver by melting
@@ -1473,18 +1471,6 @@ export default async function DashboardPage({
                 </MotionSection>
               )}
 
-              {/* Fondumuz haqqında xəbərlər. */}
-              {(() => {
-                const hasNews =
-                  fundNews.fresh.length > 0 || fundNews.archive.length > 0;
-                if (!canEditStrategy && !hasNews) return null;
-                return (
-                  <MotionSection id="xeberler" delay={0.1} className="scroll-mt-24">
-                    <FundNewsCard news={fundNews} canPost={canEditStrategy} />
-                  </MotionSection>
-                );
-              })()}
-
               {/* Debt panel — admin only; hide-able; last on phones. */}
               {isAdmin && debts.length > 0 && (
                 <MotionSection
@@ -1498,6 +1484,18 @@ export default async function DashboardPage({
                   />
                 </MotionSection>
               )}
+
+              {/* Fondumuz haqqında xəbərlər. */}
+              {(() => {
+                const hasNews =
+                  fundNews.fresh.length > 0 || fundNews.archive.length > 0;
+                if (!canEditStrategy && !hasNews) return null;
+                return (
+                  <MotionSection id="xeberler" delay={0.1} className="scroll-mt-24">
+                    <FundNewsCard news={fundNews} canPost={canEditStrategy} />
+                  </MotionSection>
+                );
+              })()}
             </div>
 
             <aside className="contents lg:sticky lg:top-24 lg:flex lg:flex-col lg:gap-5">
@@ -1531,7 +1529,7 @@ export default async function DashboardPage({
               </MotionSection>
               {rewardState ? (
                 <MotionSection delay={0.12}>
-                  <DailyRewardCard state={rewardState} />
+                  <DailyRewardCard state={rewardState} surface="glass" />
                 </MotionSection>
               ) : null}
               {!hasGoogle ? (
