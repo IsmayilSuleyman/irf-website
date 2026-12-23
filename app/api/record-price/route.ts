@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { rejectUnlessCron } from "@/lib/cronAuth";
 import { createClient } from "@supabase/supabase-js";
-import { auth as googleAuth, sheets as sheetsApi } from "@googleapis/sheets";
+import { getFundData } from "@/lib/sheets";
 import {
   runMomentumWeekSnapshot,
   type SnapshotRunResult,
@@ -9,23 +9,13 @@ import {
 
 export const runtime = "nodejs";
 
-function getSheetAuth() {
-  const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON;
-  if (!raw) throw new Error("GOOGLE_SERVICE_ACCOUNT_JSON missing");
-  return new googleAuth.GoogleAuth({
-    credentials: JSON.parse(raw),
-    scopes: ["https://www.googleapis.com/auth/spreadsheets.readonly"],
-  });
-}
-
+// Reads the price through getFundData, which finds the row by its label
+// ("1 payın qiyməti") like every page does. A fixed cell address here once
+// recorded the unit count as the price after a row was added above it.
 async function getCurrentUnitPrice(): Promise<number> {
-  const sheets = sheetsApi({ version: "v4", auth: getSheetAuth() });
-  const res = await sheets.spreadsheets.values.get({
-    spreadsheetId: process.env.SHEET_ID!,
-    range: "IRF!D14",
-  });
-  const raw = res.data.values?.[0]?.[0] ?? "0";
-  return Number(String(raw).replace(/[^\d.]/g, ""));
+  const { unitPrice } = await getFundData();
+  if (!(unitPrice > 0)) throw new Error("unit price unavailable in the sheet");
+  return unitPrice;
 }
 
 export async function GET(req: Request) {

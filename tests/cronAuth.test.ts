@@ -7,13 +7,32 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // unauthorized request must not reach the Sheet, the database or the
 // momentum run.
 
+const { irfTab } = vi.hoisted(() => ({
+  // The İRF tab as batchGet returns it, with optional extra rows above the
+  // unit count and price — the way a new debt line shifts them down.
+  irfTab: (extraRows: string[][], price = "₼12.34") => ({
+    data: {
+      valueRanges: [
+        {
+          values: [
+            ["Xalis Kapital:", "", "", "₼12,340.00"],
+            ...extraRows,
+            ["Pay sayı:", "", "", "1000"],
+            ["1 payın qiyməti:", "", "", price],
+          ],
+        },
+      ],
+    },
+  }),
+}));
+
 const mocks = vi.hoisted(() => ({
   runMomentumWeekSnapshot: vi.fn(async (_opts?: { dryRun?: boolean }) => ({
     ok: true,
     rows: 12,
   })),
   getBankAccounts: vi.fn(async () => []),
-  sheetsGet: vi.fn(async () => ({ data: { values: [["12.34"]] } })),
+  sheetsGet: vi.fn(async (): Promise<unknown> => irfTab([])),
   rpc: vi.fn(async (_fn: string, _args: Record<string, unknown>) => ({
     data: { recorded_at: "2026-12-12" },
     error: null,
@@ -33,7 +52,7 @@ vi.mock("@/lib/push", () => ({ sendPushAll: vi.fn() }));
 vi.mock("@/lib/backup", () => ({ pushAdminNotice: vi.fn() }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: mocks.createClient }));
 vi.mock("@googleapis/sheets", () => ({
-  sheets: () => ({ spreadsheets: { values: { get: mocks.sheetsGet } } }),
+  sheets: () => ({ spreadsheets: { values: { batchGet: mocks.sheetsGet } } }),
   auth: { GoogleAuth: class {} },
 }));
 
@@ -210,6 +229,33 @@ describe("the bearer Vercel sends still gets through", () => {
       "record_price_cron",
       expect.objectContaining({ p_price: 12.34, p_secret: "rpc-secret" }),
     );
+  });
+
+  it("/api/record-price still finds the price after rows are added above it", async () => {
+    setEnv("GOOGLE_SERVICE_ACCOUNT_JSON", "{}");
+    setEnv("SHEET_ID", "test-sheet");
+    setEnv("NEXT_PUBLIC_SUPABASE_URL", "https://db.test");
+    setEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "anon");
+    mocks.sheetsGet.mockResolvedValueOnce(irfTab([["", "Depozitlər", "", "₼0.00"]]));
+
+    const res = await recordPrice(request("/api/record-price", `Bearer ${SECRET}`));
+
+    expect(res.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith(
+      "record_price_cron",
+      expect.objectContaining({ p_price: 12.34 }),
+    );
+  });
+
+  it("/api/record-price records nothing when the price cell is blank", async () => {
+    setEnv("GOOGLE_SERVICE_ACCOUNT_JSON", "{}");
+    setEnv("SHEET_ID", "test-sheet");
+    mocks.sheetsGet.mockResolvedValueOnce(irfTab([], ""));
+
+    const res = await recordPrice(request("/api/record-price", `Bearer ${SECRET}`));
+
+    expect(res.status).toBe(500);
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it("/api/payment-reminders gets past the guard to its own configuration check", async () => {
