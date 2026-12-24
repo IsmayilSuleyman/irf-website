@@ -1,11 +1,15 @@
-// İRF Snapshot in the Studio's bold poster look (lib/studio, "Parlaq"): the unit price, today's move, your stake, and gold, Bitcoin, the S&P 500 and silver on their coins.
-const M = Modifier, { Normal, SemiBold, Bold, Black } = FontWeight, middle = Alignment.CenterVertically, gap = Arrangement.spacedBy;
+// İRF Snapshot in the Studio's bold poster look (lib/studio, "Parlaq"): the unit price, today's move, your stake, and gold, Bitcoin, the S&P 500 and silver on their coins. Its settings pick the ground: İRF green, or the phone's own widget color.
+const M = Modifier, C = MaterialTheme.colorScheme, { Normal, SemiBold, Bold, Black } = FontWeight, middle = Alignment.CenterVertically, gap = Arrangement.spacedBy;
 const HOST = "https://ismayilrifahfondu-six.vercel.app", API = HOST + "/api/widget", PORTAL = HOST + "/dashboard";
 const NAMES = { gold: ["Gold", "Gold"], btc: ["Bitcoin", "BTC"], sp500: ["S&P 500", "S&P"], silver: ["Silver", "Silver"] }, USD = { gold: true, btc: true, silver: true };
 // The İRF bold palette, deepened so white type holds 4.5 to 1 at every stop; the same by day and by night.
-const P = { top: "#0D6630", bottom: "#0A4523", ink: "#FFFFFF", soft: "#DFF5E7", mint: "#A7F3D0", rose: "#FFD9DE", glass: Color(0x24FFFFFF), glassLine: Color(0x4DFFFFFF), hair: Color(0x26FFFFFF), ghost: Color(0x12FFFFFF), dim: Color(0xB8FFFFFF) };
-const FIGURE = Brush.linearGradient(["#FFFFFF", "#D1FAE5"]);   // the Studio's figure gradient
+const GREEN = { ground: Brush.verticalGradient(["#0D6630", "#0A4523"]), ink: "#FFFFFF", soft: "#DFF5E7", up: "#A7F3D0", down: "#FFD9DE", line: "#A7F3D0", figure: { style: TextStyle({ brush: Brush.linearGradient(["#FFFFFF", "#D1FAE5"]) }) },
+  cross: ["#FFFFFF", Color(0xB8FFFFFF)], coin: ["#FFFFFF", "#188038", "#1EA346"], glass: Color(0x24FFFFFF), glassLine: Color(0x4DFFFFFF), hair: Color(0x26FFFFFF), ghost: Color(0x12FFFFFF) };
+// The phone's own widget color, which follows the wallpaper by day and by night, with the İRF greens on it.
+const PHONE = { ground: C.widgetBackground, ink: C.onSurface, soft: C.onSurfaceVariant, up: ColorProvider("#166534", "#86EFAC"), down: ColorProvider("#B42318", "#FCA5A5"), line: ColorProvider("#15803D", "#4ADE80"), figure: { color: ColorProvider("#15803D", "#4ADE80") },
+  cross: [ColorProvider("#188038", "#22C55E"), ColorProvider("#1EA346", "#6EE7B7")], coin: ["#16A34A", "#FFFFFF", Color(0xB8FFFFFF)], glass: C.onSurface.copy({ alpha: 0.1 }), glassLine: C.outlineVariant, hair: C.outlineVariant, ghost: C.onSurface.copy({ alpha: 0.05 }) };
 const COIN = { gold: ["#F6C344", "#B7791F"], btc: ["#F7A440", "#D9730D"], sp500: ["#4F83F1", "#1D3D92"], silver: ["#D1D5DB", "#6B7280"] };   // the Studio's asset tones, bright to deep
+const settingsOf = ctx => ctx.settings ?? Object.fromEntries(Object.entries(widget.settings).map(([k, s]) => [k, s.default]));
 // The İRF cross (lib/studio/paint.ts drawMark): 8 bars in a 210 box, the deep ones and the bright ones.
 const DEEP = [[78, 17, 95, 0, 95, 85, 78, 68], [210, 115, 193, 132, 142, 132, 125, 115], [132, 193, 115, 210, 115, 125, 132, 142], [0, 95, 17, 78, 68, 78, 85, 95]];
 const BRIGHT = [[115, 0, 132, 17, 132, 68, 115, 85], [193, 78, 210, 95, 125, 95, 142, 78], [95, 210, 78, 193, 78, 142, 95, 125], [17, 132, 0, 115, 85, 115, 68, 132]];
@@ -19,10 +23,10 @@ const coin = (key, s) => Canvas(M.size(s), { viewport: [20, 20] }, d => {   // t
   if (GLYPH[key]) d.drawPath({ path: Path(GLYPH[key]), color: Color.White, style: Stroke({ width: 1.7, cap: StrokeCap.Round }) });
   else d.drawPath({ path: Path(INGOTS), color: Color.White });
 });
-const irfCoin = s => Box(M.size(s).background(Color.White, CircleShape), { contentAlignment: Alignment.Center }, markNode(Math.round(s * 0.64), "#188038", "#1EA346"));
+const irfCoin = (P, s) => Box(M.size(s).background(P.coin[0], CircleShape), { contentAlignment: Alignment.Center }, markNode(Math.round(s * 0.64), P.coin[1], P.coin[2]));
 // SYSTEM.
 const say = (text, size, weight, color, m = M, more) => Text(String(text), m, { fontSize: size, fontWeight: weight, color, letterSpacing: 0, maxLines: 1, overflow: TextOverflow.Ellipsis, ...(more?.maxLines > 1 && size < 20 ? { lineHeight: size * 1.3 } : {}), ...more });
-const disc = (icon, says, onClick, size = 36) => FilledIconButton(M.size(size), { onClick, colors: IconButtonDefaults.filledIconButtonColors({ containerColor: P.glass, contentColor: P.ink }) }, Icon(icon, M.size(20), { bold: true, contentDescription: says }));
+const disc = (P, icon, says, onClick, size = 36) => FilledIconButton(M.size(size), { onClick, colors: IconButtonDefaults.filledIconButtonColors({ containerColor: P.glass, contentColor: P.ink }) }, Icon(icon, M.size(20), { bold: true, contentDescription: says }));
 const fits = (room, pitch, ctx) => Math.max(1, Math.floor(room / (pitch * Math.min(ctx.fontScale, 1.2)) + (ctx.fontScale > 1 ? 0.15 : 0)));
 const FMT = new Map(), nf = (locale, d) => { const key = locale + d; if (!FMT.has(key)) FMT.set(key, new Intl.NumberFormat(locale, { minimumFractionDigits: d, maximumFractionDigits: d })); return FMT.get(key); };
 const pctOf = (locale, p, d) => { const s = Math.sign(+(p * 100).toFixed(d)); return { s, text: ["−", "", "+"][s + 1] + nf(locale, d).format(Math.abs(p * 100)) + "%" }; };
@@ -42,6 +46,7 @@ const parseUnits = text => {   // "1250", "1,250.5", "1.250,5", "1 250" -> a num
 
 widget = {
   initialState: { irf: null, markets: [], at: 0, units: null, failed: 0 },
+  settings: { ground: { title: "Background", type: "list", choices: ["İRF green", "Phone color"], default: "İRF green" } },
   refreshMinutes: 15,
   leftOut: { wide: ["refresh"] },
   async load(ctx) {   // 1 call: the İRF site's public snapshot (fund-wide figures and market quotes only)
@@ -67,23 +72,24 @@ widget = {
   },
   render(ctx) {
     const E = 16, W = ctx.width, H = ctx.height, IW = W - 2 * E, IH = H - 2 * E, f = ctx.size, st = ctx.state, L = ctx.locale, irf = st.irf;
+    const P = settingsOf(ctx).ground === "Phone color" ? PHONE : GREEN;   // the ground that the settings pick
     const late = st.at > 0 && ctx.now - st.at > 1800000, fs = Math.min(ctx.fontScale, 1.2), m0 = Math.min(W, H);
-    // The poster: the green ground, a giant faint cross off the top end corner, then the words.
+    // The poster: the ground, a giant faint cross off the top end corner, then the words.
     const S = m0 * (W / H > 1.6 ? 1.25 : 1.12), wm = Canvas(M.size(W, H), d => d.drawPath({ path: Path(bars([...DEEP, ...BRIGHT], W - m0 * 0.02 - S / 2, m0 * 0.18 - S / 2, S / 210)), color: P.ghost }));
-    const root = node => MaterialTheme({ colorScheme: { primary: P.mint, onPrimary: P.bottom } }, Surface({ color: Brush.verticalGradient([P.top, P.bottom]), contentColor: P.ink }, Box(M.fillMaxSize(), wm, node)));
-    const tint = s => (s > 0 ? P.mint : s < 0 ? P.rose : P.soft);
+    const root = node => MaterialTheme({ colorScheme: { primary: P.line } }, Surface({ color: P.ground, contentColor: P.ink }, Box(M.fillMaxSize(), wm, node)));
+    const tint = s => (s > 0 ? P.up : s < 0 ? P.down : P.soft);
     const unitsSay = st.units == null ? "Add your units" : "Change your units";
-    // The lockup: the white cross and the wordmark, as on every poster; Refresh at the top end. Narrow cells keep "İRF" alone.
+    // The lockup: the İRF cross and the wordmark, as on every poster; Refresh at the top end. Narrow cells keep "İRF" alone.
     const F = ctx.fontScale, fw = (t, s, h) => tw(t, s, h) * F;
     const lockup = room => { const t = [["İSMAYIL RİFAH FONDU", 15], ["İSMAYIL RİFAH FONDU", 13], ["İRF", 17], ["İRF", 15]].find(([w, s]) => fw(w, s, 1.12) + 0.5 * w.length + (w === "İRF" && room < 90 ? 0 : 32) <= room) ?? ["İRF", 15];
-      return Row(M.weight(1), { horizontalArrangement: gap(8), verticalAlignment: middle }, t[0] === "İRF" && room < 90 ? null : markNode(24, P.ink, P.dim), say(t[0], t[1], Black, P.ink, M, { letterSpacing: 0.5 })); };
-    const header = (d = 36) => Row(M.fillMaxWidth(), { horizontalArrangement: gap(8), verticalAlignment: middle }, lockup(IW - d - 8), disc("arrowClockwise", "Refresh", action("refresh"), d));
+      return Row(M.weight(1), { horizontalArrangement: gap(8), verticalAlignment: middle }, t[0] === "İRF" && room < 90 ? null : markNode(24, ...P.cross), say(t[0], t[1], Black, P.ink, M, { letterSpacing: 0.5 })); };
+    const header = (d = 36) => Row(M.fillMaxWidth(), { horizontalArrangement: gap(8), verticalAlignment: middle }, lockup(IW - d - 8), disc(P, "arrowClockwise", "Refresh", action("refresh"), d));
     const eyebrow = (room, words, color = P.soft) => { const w = words.find(t => caps(t) * F <= room); return w ? say(w.toUpperCase(), 13, SemiBold, color, M, { letterSpacing: 1.5 }) : null; };
-    // The figure: the unit price in Black with the Studio's gradient, the manat sign stepped down beside it; it opens the dashboard.
+    // The figure: the unit price in Black, in the ground's figure ink, the manat sign stepped down beside it; it opens the dashboard.
     const price = irf ? nf(L, 2).format(irf.price) : "";
     const heroSize = (room, most, high) => Math.max(20, Math.min(most, high / 1.2, (room - 26) / ([...price].reduce((w, c) => w + (/\p{Nd}/u.test(c) ? 0.66 : 0.32), 0) + 0.3)));
     const hero = (s, m = M.fillMaxWidth()) => (irf ? Row(m.heightIn({ min: 32 }).clickable(openUrl(PORTAL)), { horizontalArrangement: gap(6), verticalAlignment: Alignment.Bottom },
-      Text(price, M.weight(1, false), { fontSize: s, fontWeight: Black, letterSpacing: -1, maxLines: 1, style: TextStyle({ brush: FIGURE }), fontFeatureSettings: "tnum", autoSize: TextAutoSize.StepBased({ minFontSize: 17, maxFontSize: s }) }),
+      Text(price, M.weight(1, false), { ...P.figure, fontSize: s, fontWeight: Black, letterSpacing: -1, maxLines: 1, fontFeatureSettings: "tnum", autoSize: TextAutoSize.StepBased({ minFontSize: 17, maxFontSize: s }) }),
       say("₼", s >= 40 ? 28 : 20, Bold, P.soft, M.padding({ bottom: s * 0.12 })))
       : say(ctx.loadError || st.failed ? "No prices now" : "Getting prices", 20, Bold, P.ink, M, { maxLines: 2 }));
     const heroH = s => (irf ? Math.max(32, 1.2 * s) : 48);
@@ -95,7 +101,7 @@ widget = {
     const stakeText = st.units == null ? "Add units" : stake == null ? "No price yet" : nf(L, stake >= 10000 ? 0 : 2).format(stake) + " ₼";
     const editIcon = Icon(st.units == null ? "add" : "edit", M.size(20), { tint: P.ink, contentDescription: unitsSay });
     const stakeTile = (m, room) => Column(m.heightIn({ min: 62 }).clip(RoundedCornerShape(16)).background(P.glass).border(1, P.glassLine, RoundedCornerShape(16)).clickable(action("units")).padding({ horizontal: 12, vertical: 10 }),
-      { verticalArrangement: gap(4) }, Row(M.fillMaxWidth(), { horizontalArrangement: gap(8), verticalAlignment: middle }, irfCoin(20), Box(M.weight(1), eyebrow(room - 82, ["Your stake", "Stake"], P.ink)), editIcon),
+      { verticalArrangement: gap(4) }, Row(M.fillMaxWidth(), { horizontalArrangement: gap(8), verticalAlignment: middle }, irfCoin(P, 20), Box(M.weight(1), eyebrow(room - 82, ["Your stake", "Stake"], P.ink)), editIcon),
       say(stakeText, 17, Black, stake == null && st.units != null ? P.soft : P.ink, M, { fontFeatureSettings: "tnum" }));
     // The rows: your stake (where the head has no room for it), then the markets: lead coin, name, value, then the move (or the edit sign) in one column.
     // One line where they fit, else two, else three; "$", the second decimal, the long name and the coin give way first.
@@ -126,7 +132,7 @@ widget = {
         : p.lines === 2 ? Column(M.weight(1), { verticalArrangement: gap(p.rs > 13 ? 6 : 4) }, Row(M.fillMaxWidth(), { horizontalArrangement: gap(8), verticalAlignment: middle }, say(name, p.rs, SemiBold, P.ink, M.weight(1)), tail), val)
         : Column(M.weight(1), { verticalArrangement: gap(4) }, say(name, p.rs, SemiBold, P.ink), val, tail);
       const m = M.fillMaxWidth().fillParentMaxHeight(1 / k);
-      return Column(e.stake ? m.clickable(action("units")) : m, Row(M.weight(1).fillMaxWidth(), { horizontalArrangement: gap(10), verticalAlignment: middle }, p.cs ? (e.stake ? irfCoin(p.cs) : coin(e.key, p.cs)) : null, body),
+      return Column(e.stake ? m.clickable(action("units")) : m, Row(M.weight(1).fillMaxWidth(), { horizontalArrangement: gap(10), verticalAlignment: middle }, p.cs ? (e.stake ? irfCoin(P, p.cs) : coin(e.key, p.cs)) : null, body),
         last ? null : HorizontalDivider({ thickness: 1, color: P.hair }));
     };
     const list = (m, room, rows, p) => {
@@ -136,11 +142,11 @@ widget = {
     };
     const rowsList = (m, room, rw, sizes, withStake) => { const rows = rowsOf(withStake); return list(m, room, rows, plan(rows, rw, room, sizes)); };
     // The stake on its own line (the wide head): the İRF coin, the value over its name, the edit sign.
-    const stakeLine = (m, room) => Row(m.clickable(action("units")), { horizontalArrangement: gap(10), verticalAlignment: middle }, room >= 130 ? irfCoin(20) : null,
+    const stakeLine = (m, room) => Row(m.clickable(action("units")), { horizontalArrangement: gap(10), verticalAlignment: middle }, room >= 130 ? irfCoin(P, 20) : null,
       Column(M.weight(1), { verticalArrangement: gap(4) }, say(stakeText, 13, Black, stake == null && st.units != null ? P.soft : P.ink, M, { fontFeatureSettings: "tnum" }), say(fw("Your stake", 13) + 60 <= room ? "Your stake" : "Stake", 13, Normal, P.soft)), editIcon);
-    // The fund's line: the last 30 recorded closes and the live price, in mint.
+    // The fund's line: the last 30 recorded closes and the live price.
     const data = irf ? [...irf.closes, irf.price] : [], hasLine = data.length > 2;
-    const curve = m => Chart(m.semantics({ contentDescription: "İRF unit price, last 30 days" }), { type: "line", data, color: P.mint, lineWidth: 3, xAxis: false, yAxis: false, fill: { from: 0.3, to: 0 }, mark: { at: -1, dot: 9 } });
+    const curve = m => Chart(m.semantics({ contentDescription: "İRF unit price, last 30 days" }), { type: "line", data, color: P.line, lineWidth: 3, xAxis: false, yAxis: false, fill: { from: 0.3, to: 0 }, mark: { at: -1, dot: 9 } });
     // Low or narrow cells: the lockup, the figure and its move, then your stake and the markets in one list.
     const compact = () => {
       const d = IH < 140 ? 32 : 36, inline = IW - chW - 12 >= 140 && IH < 230;
@@ -160,8 +166,8 @@ widget = {
       const V = H < 100 ? 6 : H < 130 ? 8 : 12, inner = H - 2 * V, markW = IW >= 300 ? 40 : 0, heroRoom = Math.min(200, IW - markW - 56 - chW - 8);
       const s = heroSize(heroRoom, 34, inner - 20), headW = irf ? heroRoom + 8 + chW : 140, lw = Math.min(280, IW - markW - headW - 12 - 92), withList = lw >= 150;
       const head = Column(M.weight(1), { verticalArrangement: gap(2) }, eyebrow(headW, ["İRF unit price", "İRF price", "İRF"]), Row({ horizontalArrangement: gap(8), verticalAlignment: middle }, hero(s, M.weight(1, false)), change(0, 15, false)));
-      return root(Row(M.fillMaxSize().padding({ horizontal: E, vertical: V }), { horizontalArrangement: gap(12), verticalAlignment: middle }, markW ? markNode(28, P.ink, P.dim) : null, head,
-        withList ? rowsList(M.width(lw).fillMaxHeight(), inner, lw, [13], true) : disc(st.units == null ? "add" : "edit", unitsSay, action("units")), withList ? disc("arrowClockwise", "Refresh", action("refresh")) : null));
+      return root(Row(M.fillMaxSize().padding({ horizontal: E, vertical: V }), { horizontalArrangement: gap(12), verticalAlignment: middle }, markW ? markNode(28, ...P.cross) : null, head,
+        withList ? rowsList(M.width(lw).fillMaxHeight(), inner, lw, [13], true) : disc(P, st.units == null ? "add" : "edit", unitsSay, action("units")), withList ? disc(P, "arrowClockwise", "Refresh", action("refresh")) : null));
     }
     const mrows = rowsOf(false);
     if (f === "wide") {   // under the lockup: the fund on the start side, the four markets whole on the end side

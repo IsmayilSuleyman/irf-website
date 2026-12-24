@@ -1,18 +1,32 @@
-{"harness": "2.0", "platform": "android",
-  "name": "İRF Snapshot",
-  "prompt": "A Home screen widget for me: the İRF unit price with its daily change and what my stake is worth, plus gold, Bitcoin, S&P 500 and silver prices. The İRF site gives the unit price at a public endpoint, and I type my unit count into the widget once. Change: can we add the IRF logo and design to the widget? just as from the Studio ads design? make it cunty dear Claude",
-  "look": {
-    "level": 4,
-    "style": "Parlaq poster",
-    "manner": true,
-    "idea": "Fund unit price, today's move, stake, four market coins",
-    "hero": "The İRF unit price as a huge Black figure in the Studio's white to mint gradient, the manat sign stepped down",
-    "archetype": "number",
-    "palette": "the İRF bold poster: brand green gradient, white cross mark and wordmark, a faint giant cross off the corner, mint and rose moves, asset coins",
-    "type": "default Black figures and wordmark, tracked capital eyebrows, names 15 SemiBold, moves 13 Bold"
-  },
-  "hosts": ["ismayilrifahfondu-six.vercel.app"],
-  "connector": null,
-  "updates": [{"kind": "poll", "origin": "inferred", "minutes": 15}],
-  "input": {"action": "units", "hint": "How many İRF units you own", "sample": "1250"}
+{
+ "harness": "2.8",
+ "platform": "android",
+ "name": "İRF Snapshot",
+ "prompt": "A Home screen widget for me: the İRF unit price with its daily change and what my stake is worth, plus gold, Bitcoin, S&P 500 and silver prices. The İRF site gives the unit price at a public endpoint, and I type my unit count into the widget once. Change: can we make it add a settings button where we can make it transparent, and also add animations?",
+ "look": {
+  "level": 4,
+  "style": "Parlaq poster",
+  "manner": true,
+  "idea": "Fund unit price, today's move, stake, four market coins",
+  "hero": "The İRF unit price as a huge Black figure in the Studio's white to mint gradient, the manat sign stepped down",
+  "archetype": "number",
+  "palette": "the İRF bold poster: brand green gradient, white cross mark and wordmark, a faint giant cross off the corner, mint and rose moves, asset coins; or, by its setting, the phone's own widget color with the İRF greens on it",
+  "type": "default Black figures and wordmark, tracked capital eyebrows, names 15 SemiBold, moves 13 Bold"
+ },
+ "hosts": [
+  "ismayilrifahfondu-six.vercel.app"
+ ],
+ "connector": null,
+ "updates": [
+  {
+   "kind": "poll",
+   "origin": "inferred",
+   "minutes": 15
+  }
+ ],
+ "input": {
+  "action": "units",
+  "hint": "How many İRF units you own",
+  "sample": "1250"
+ }
 }
