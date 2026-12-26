@@ -25,6 +25,9 @@ export type MarketStatus = {
   external_cap_pct: number;
   /** Units the CALLER may still buy under that shared cap; null for family. */
   external_buy_capacity: number | null;
+  /** The share of the fund İsmayıl always keeps (1 − float_cap_pct), set
+   *  only when he is the caller: his own sales stop there. */
+  own_floor_pct: number | null;
   updated_at: string | null;
 };
 
@@ -186,6 +189,7 @@ export async function getMarketData(): Promise<MarketData | null> {
   ]);
 
   const rawStatus = (statusRes.data ?? {}) as Record<string, unknown>;
+  const principal = norm(FUND_PRINCIPAL_NAME);
   const status: MarketStatus = {
     unit_price: num(rawStatus.unit_price),
     commission: num(rawStatus.commission),
@@ -204,6 +208,10 @@ export async function getMarketData(): Promise<MarketData | null> {
       rawStatus.external_buy_capacity == null
         ? null
         : num(rawStatus.external_buy_capacity),
+    own_floor_pct:
+      rawStatus.float_cap_pct != null && holderName && norm(holderName) === principal
+        ? 1 - num(rawStatus.float_cap_pct)
+        : null,
     updated_at: (rawStatus.updated_at as string) ?? null,
   };
 
@@ -217,7 +225,6 @@ export async function getMarketData(): Promise<MarketData | null> {
   const allOrders = (ordersRes.data ?? []) as OrderRow[];
   const allTrades = (tradesRes.data ?? []) as TradeRow[];
   const isAdmin = status.is_admin;
-  const principal = norm(FUND_PRINCIPAL_NAME);
 
   const mineByName = (t: TradeRow) =>
     (!!holderName && (norm(t.buyer_name) === norm(holderName) || norm(t.seller_name) === norm(holderName))) ||
@@ -237,7 +244,8 @@ export async function getMarketData(): Promise<MarketData | null> {
     book,
     myOrders,
     myTrades,
-    availableToSell: num(availRes.data),
+    // Below zero for İsmayıl when others hold more than a lowered cap allows.
+    availableToSell: Math.max(0, num(availRes.data)),
     isAdmin,
     adminPending,
   };

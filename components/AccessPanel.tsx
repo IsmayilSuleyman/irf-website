@@ -22,13 +22,14 @@ function shortDate(iso: string | null): string {
 export function AccessPanel({
   users,
   selfId,
-  externalCapPct,
+  shareCaps,
 }: {
   users: AppUser[];
   selfId: string;
-  /** fund_config.external_cap_pct as a fraction (0.02 = 2%) — the slice ALL
-   *  externals share; null when the market is not configured yet. */
-  externalCapPct: number | null;
+  /** fund_config's two caps as fractions (0.02 = 2%): the slice ALL externals
+   *  share, inside the total for everyone except İsmayıl. He edits them in
+   *  Tənzimləmələr; null when the market is not configured yet. */
+  shareCaps: { external: number; total: number } | null;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -36,10 +37,11 @@ export function AccessPanel({
   const [error, setError] = useState<string | null>(null);
 
   const externalCount = users.filter((u) => u.external).length;
-  const capLabel =
-    externalCapPct != null
-      ? `${String(Math.round(externalCapPct * 10000) / 100).replace(".", ",")}%`
+  const pct = (fraction: number | undefined) =>
+    fraction != null
+      ? `${String(Math.round(fraction * 10000) / 100).replace(".", ",")}%`
       : "—";
+  const capLabel = pct(shareCaps?.external);
 
   const onToggle = (u: AppUser) => {
     const next = !u.external;
@@ -76,8 +78,9 @@ export function AccessPanel({
         Kənar üzv depozit qoyur, kredit götürür, istiqraz və İRF payı alır —
         amma İRF portfelini və ümumbank baxışını görmür. Bütün kənar üzvlər
         birlikdə ümumi payların ən çox <span className="num">{capLabel}</span>-ni
-        ala bilər (10% limitin qalanı ailəyə qalır).
-        Girişin adı bank cədvəlindəki adla eyni olmalıdır.
+        ala bilər (<span className="num">{pct(shareCaps?.total)}</span> limitin
+        qalanı ailəyə qalır). Limitlər Tənzimləmələrdə dəyişir. Girişin adı
+        bank cədvəlindəki adla eyni olmalıdır.
       </p>
       <div className="mt-3 divide-y divide-black/5 dark:divide-white/10">
         {users.map((u) => {

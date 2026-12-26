@@ -12,6 +12,7 @@ import type { RatePolicyState } from "@/lib/bankRatePolicy";
 import { AppearanceCard } from "@/components/settings/AppearanceCard";
 import { PushCard } from "@/components/settings/PushCard";
 import { CommissionCard } from "@/components/settings/CommissionCard";
+import { ShareCapsCard } from "@/components/settings/ShareCapsCard";
 import {
   BondPaymentsCard,
   type ReminderStatus,
@@ -21,12 +22,13 @@ import type {
   SettingChange,
   SettingChangesStatus,
 } from "@/lib/settingsChanges";
+import type { ShareCapsState } from "@/lib/shareCaps";
 
 // The layout of Tənzimləmələr: four groups under the fund header —
 //   Bu cihaz     · Görünüş, Push bildirişləri   (this browser only)
-//   Fond         · Pay komissiyası
+//   Fond         · Pay komissiyası, Pay limitləri
 //   İsmayılBank  · Faiz dərəcələri, İstiqraz ödənişləri
-//   Tarixçə      · the record of commission / rate changes
+//   Tarixçə      · the record of commission / cap / rate changes
 // app/settings/page.tsx loads the figures and gates the page; everything
 // here is laid out from props.
 
@@ -50,6 +52,7 @@ export function SettingsView({
   deviceCount,
   commission,
   unitPrice,
+  shareCaps,
   terms,
   rates,
   due,
@@ -69,6 +72,8 @@ export function SettingsView({
   /** fund_config.commission as a fraction — null when it could not be read. */
   commission: number | null;
   unitPrice: number;
+  /** Who may own how much of the fund, and how much of it is taken. */
+  shareCaps: ShareCapsState;
   terms: BankProductTerms;
   /** The liquidity rule behind the tables, and the snapshot it reads. */
   rates: RatePolicyState;
@@ -94,9 +99,9 @@ export function SettingsView({
             Tənzimləmələr
           </h1>
           <p className="max-w-xl text-sm leading-relaxed text-black/55 dark:text-white/60">
-            Görünüş və bildirişlər bu cihaza aiddir; komissiya, faiz dərəcələri
-            və istiqraz ödənişləri isə hamı üçün dəyişir. Bu səhifəni yalnız
-            sən görürsən.
+            Görünüş və bildirişlər bu cihaza aiddir; komissiya, pay limitləri,
+            faiz dərəcələri və istiqraz ödənişləri isə hamı üçün dəyişir. Bu
+            səhifəni yalnız sən görürsən.
           </p>
           {due.length > 0 ? (
             // What needs doing, said at the top; the card itself is the
@@ -133,6 +138,7 @@ export function SettingsView({
         <MotionSection delay={0.1}>
           <Group title="Fond">
             <CommissionCard commission={commission} unitPrice={unitPrice} />
+            <ShareCapsCard state={shareCaps} />
           </Group>
         </MotionSection>
 

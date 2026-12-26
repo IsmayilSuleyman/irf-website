@@ -1,10 +1,11 @@
 "use client";
 
 import { useId, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { m } from "framer-motion";
 import { PillSwitch } from "@/components/PillSwitch";
-import { formatAzn, formatUnits } from "@/lib/portfolio";
+import { formatAzn, formatGroupedTrim, formatUnits } from "@/lib/portfolio";
 import type { MarketStatus } from "@/lib/market";
 
 export type Side = "buy" | "sell";
@@ -45,6 +46,7 @@ export function OrderTicket({
   const externalCapLabel = `${String(Math.round(status.external_cap_pct * 10000) / 100).replace(".", ",")}%`;
   const overExternalCap =
     side === "buy" && externalCap != null && validU && u > externalCap;
+  const overAvailable = side === "sell" && validU && u > availableToSell;
 
   // Neither side makes sense below the Fund buyback (Satış): the Fund itself
   // bids that price, so a lower order could never fill. Sell offers are also
@@ -60,7 +62,7 @@ export function OrderTicket({
         : `Alış qiyməti ən az ${formatAzn(status.satis)} olmalıdır — Fond payları bu qiymətə geri alır.`;
   } else if (aboveCap) {
     hint = `Satış qiyməti ən çox ${formatAzn(maxSell)} ola bilər (Fonddan alış qiymətinin 1,5 misli).`;
-  } else if (side === "sell" && validU && u > availableToSell) {
+  } else if (overAvailable) {
     hint = `Sata biləcəyiniz maksimum: ${formatUnits(availableToSell)} pay.`;
   } else if (overExternalCap) {
     hint = `Kənar üzvlərin ümumi limiti: hazırda ala biləcəyiniz maksimum ${formatUnits(externalCap)} pay (bütün kənar üzvlər birlikdə payların ${externalCapLabel}-i).`;
@@ -162,6 +164,20 @@ export function OrderTicket({
             hazırda qalan: <span className="num">{formatUnits(externalCap)}</span> pay
           </p>
         ) : null}
+        {status.own_floor_pct != null && side === "sell" ? (
+          <p className="text-[12px] leading-relaxed text-black/55 dark:text-white/60">
+            Payların ən azı{" "}
+            <span className="num">{formatGroupedTrim(status.own_floor_pct * 100, 2)}</span>%-i
+            sizdə qalır · limit{" "}
+            <Link
+              href="/settings"
+              className="font-semibold text-brand-green-deep hover:underline dark:text-emerald-400"
+            >
+              Tənzimləmələrdə
+            </Link>{" "}
+            dəyişir
+          </p>
+        ) : null}
 
         <div className="flex items-baseline justify-between border-t border-[color:var(--glass-border)] pt-3.5 text-sm">
           <span className="text-black/60 dark:text-white/65">Cəmi (təxmini)</span>
@@ -174,7 +190,7 @@ export function OrderTicket({
 
         <m.button
           type="submit"
-          disabled={loading || belowFloor || aboveCap || overExternalCap}
+          disabled={loading || belowFloor || aboveCap || overExternalCap || overAvailable}
           whileTap={{ scale: 0.98 }}
           className={`min-h-[48px] rounded-xl px-4 text-[15px] font-semibold text-white transition hover:brightness-110 disabled:opacity-60 ${
             side === "sell" ? "bg-red-700" : "bg-brand-green-deep"
