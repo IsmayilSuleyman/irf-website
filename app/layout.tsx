@@ -7,6 +7,7 @@ import { MotionProvider } from "@/components/MotionProvider";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { MobileTabBar } from "@/components/MobileTabBar";
+import { SeasonSnow } from "@/components/season/Season";
 
 // Runs before paint: applies the persisted theme (or the system preference)
 // as a `dark` class on <html> so there is no light-flash on load.
@@ -56,6 +57,7 @@ export default function RootLayout({
       <body className="relative isolate font-sans">
         <MotionProvider>
           <PageBackground />
+          <SeasonSnow />
           <div className="relative z-10 min-h-screen">{children}</div>
           {/* The dock reads ?view= to light the Fond tab — useSearchParams
               wants a Suspense boundary on the static public pages. */}
