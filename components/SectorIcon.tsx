@@ -21,6 +21,7 @@ type IconKey =
   | "finance"
   | "utilities"
   | "bond"
+  | "deposit"
   | "fallback";
 
 // Order matters: "Q.Zəruri İstehlak" contains "Zəruri İstehlak", so the
@@ -28,6 +29,7 @@ type IconKey =
 const MATCHERS: [RegExp, IconKey][] = [
   // First: "İstiqraz ETF" is a bond, not an equity fund.
   [/istiqraz|bond/, "bond"],
+  [/depozit|deposit/, "deposit"],
   [/nağd|cash/, "cash"],
   [/q\.?\s*zəruri|discretionary/, "discretionary"],
   [/zəruri|istehlak|staple/, "staples"],
@@ -61,6 +63,13 @@ const GLYPHS: Record<IconKey, React.ReactNode> = {
       <path d="M8 9h4M8 13h3" />
       <circle cx="17" cy="16" r="3" />
       <path d="m15.5 18.6-.5 3.4 2-1.2 2 1.2-.5-3.4" />
+    </>
+  ),
+  deposit: (
+    <>
+      <path d="m3 9 9-6 9 6z" />
+      <path d="M6 12v5M10 12v5M14 12v5M18 12v5" />
+      <path d="M3 21h18" />
     </>
   ),
   cash: (

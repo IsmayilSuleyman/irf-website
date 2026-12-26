@@ -1,5 +1,6 @@
 import YahooFinance from "yahoo-finance2";
 import { isBondRowSymbol } from "@/lib/fundBonds";
+import { DEPOSIT_SYMBOL } from "@/lib/fundDeposits";
 
 const yahooFinance = new YahooFinance({ suppressNotices: ["yahooSurvey"] });
 
@@ -60,7 +61,7 @@ export function toYahooSymbol(raw: string): string {
 
 // Placeholder rows in the sheet that are not tickers (Yahoo would happily
 // match "CASH" to a real NASDAQ stock).
-const NON_TICKERS = new Set(["CASH"]);
+const NON_TICKERS = new Set(["CASH", DEPOSIT_SYMBOL]);
 
 export function isTickerSymbol(raw: string): boolean {
   const s = toYahooSymbol(raw);

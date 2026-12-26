@@ -24,6 +24,7 @@ import {
 import { HoldingLogo } from "@/components/HoldingLogo";
 import { FundBondBookPanel } from "@/components/FundBondBookPanel";
 import { FundBondDetails } from "@/components/FundBondDetails";
+import { FundDepositPanel } from "@/components/FundDepositPanel";
 import {
   MomentumFactorRows,
   scorePill,
@@ -33,6 +34,7 @@ import type {
   FundBondPosition,
   FundBondTerms,
 } from "@/lib/fundBonds";
+import type { FundDepositBook } from "@/lib/fundDeposits";
 import type { ScoredItem } from "@/lib/momentum";
 import type { ExtendedMode, ExtendedSymbolQuote } from "@/lib/extendedPortfolio";
 import {
@@ -64,6 +66,10 @@ type Item = {
   bond?: { terms: FundBondTerms; position: FundBondPosition } | null;
   /** Set on the one row that stands for several bonds; opens to list them. */
   bondBook?: FundBondBook | null;
+  /** The fund's bank deposits, one row for all of them. `deposits` holds the
+   *  list to open; absent when only the total is known. */
+  isDeposit?: boolean;
+  deposits?: FundDepositBook | null;
   color?: string;
 };
 
@@ -523,20 +529,32 @@ export function AllocationList({
           const bond = item.bond ?? null;
           const book = item.bondBook ?? null;
           const isBond = bond != null || book != null;
+          const isDeposit = item.isDeposit === true;
+          const deposits = item.deposits ?? null;
+          // Neither has a live price: interest instead of a market move.
+          const isInterest = isBond || isDeposit;
           const primary =
-            item.isCash || isBond ? item.name : ticker || item.name;
+            item.isCash || isInterest ? item.name : ticker || item.name;
           const secondary = book
             ? book.avgYield != null
               ? `${formatGrouped(book.avgYield * 100, 2)}% orta gəlirlik`
               : null
             : bond
               ? `${formatGrouped(bond.terms.couponRate * 100, 2)}% kupon`
+            : isDeposit
+              ? deposits && deposits.avgRate > 0
+                ? `${formatGrouped(deposits.avgRate * 100, 2)}% orta faiz`
+                : null
             : !item.isCash && ticker && item.name.toUpperCase() !== ticker
               ? item.name
               : null;
 
           const showPrice =
-            visible.price && item.priceUsd != null && !item.isCash && !book;
+            visible.price &&
+            item.priceUsd != null &&
+            !item.isCash &&
+            !book &&
+            !isDeposit;
           const showTotal =
             visible.totalChange && item.changePct != null && !item.isCash;
           const showDay =
@@ -556,9 +574,10 @@ export function AllocationList({
               : null;
           const momoRow = momentum?.[ticker] ?? null;
           const momoIsOpen = !!(momoRow && momoOpen[item.name]);
-          const bondIsOpen = !!(isBond && momoOpen[item.name]);
-          const expandable = momoRow != null || isBond;
-          const isOpen = momoIsOpen || bondIsOpen;
+          const hasDetails = isBond || deposits != null;
+          const detailsOpen = !!(hasDetails && momoOpen[item.name]);
+          const expandable = momoRow != null || hasDetails;
+          const isOpen = momoIsOpen || detailsOpen;
           const toggleMomo = () =>
             setMomoOpen((m) => ({ ...m, [item.name]: !m[item.name] }));
 
@@ -579,12 +598,15 @@ export function AllocationList({
               <AnimatePresence initial={false}>
                 {visible.shares &&
                   !item.isCash &&
+                  !(isDeposit && !deposits) &&
                   item.sharesHeld != null &&
                   item.sharesHeld > 0 && (
                     <AnimatedFigure keyName="shares" inline>
                       <span className="num whitespace-nowrap text-[12px] text-black/55 dark:text-white/60">
                         {book
                           ? `${book.lots.length} istiqraz`
+                          : deposits
+                            ? `${deposits.lots.length} depozit`
                           : `${formatUnits(item.sharesHeld)} ${bond ? "ədəd" : "pay"}`}
                       </span>
                     </AnimatedFigure>
@@ -665,7 +687,7 @@ export function AllocationList({
                   symbol={ticker}
                   sector={item.sector}
                   color={item.color}
-                  isCash={item.isCash || isBond}
+                  isCash={item.isCash || isInterest}
                 />
                 <div className="flex min-w-0 flex-1 flex-col gap-0">
                   <span className="flex min-w-0 items-center gap-1.5">
@@ -836,14 +858,14 @@ export function AllocationList({
                           amountAzn={item.dayChangeAzn}
                           // A day of interest rounds to 0,0%; the amount
                           // is the figure that says something.
-                          mode={isBond ? "amount" : (dayMode[item.name] ?? "pct")}
+                          mode={isInterest ? "amount" : (dayMode[item.name] ?? "pct")}
                           onToggle={
-                            isBond
+                            isInterest
                               ? undefined
                               : () => flipMode(setDayMode, item.name)
                           }
                           variant="outlined"
-                          currency={isBond ? "azn" : priceCur}
+                          currency={isInterest ? "azn" : priceCur}
                         />
                       </AnimatedFigure>
                     ) : hasExtQuote ? (
@@ -876,11 +898,11 @@ export function AllocationList({
                   costs no mount work either. Rows never tapped keep an
                   empty collapsed wrapper — the factor table isn't in the
                   DOM until it's first asked for. */}
-              {isBond && (
+              {hasDetails && (
                 <div
-                  aria-hidden={!bondIsOpen}
+                  aria-hidden={!detailsOpen}
                   className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${
-                    bondIsOpen
+                    detailsOpen
                       ? "grid-rows-[1fr] opacity-100"
                       : "grid-rows-[0fr] opacity-0"
                   }`}
@@ -891,6 +913,8 @@ export function AllocationList({
                         <FundBondBookPanel book={book} />
                       ) : bond ? (
                         <FundBondDetails {...bond} />
+                      ) : deposits ? (
+                        <FundDepositPanel book={deposits} />
                       ) : null
                     ) : null}
                   </div>

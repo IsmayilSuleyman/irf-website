@@ -19,6 +19,7 @@ export type Sleeve =
   | "metals"
   | "bitcoin"
   | "bonds"
+  | "deposits"
   | "cash";
 /** "none": the written policy names no limit for the sleeve (yet). */
 export type SleeveKind = "floor" | "cap" | "none";
@@ -29,6 +30,7 @@ export const SLEEVE_ORDER: Sleeve[] = [
   "metals",
   "bitcoin",
   "bonds",
+  "deposits",
   "cash",
 ];
 
@@ -40,6 +42,7 @@ export const SLEEVE_LABELS: Record<Sleeve, string> = {
   metals: "Qiymətli metallar",
   bitcoin: "Bitkoin",
   bonds: "İstiqrazlar",
+  deposits: "Depozitlər",
   cash: "Nağd ehtiyat",
 };
 
@@ -53,6 +56,9 @@ export const POLICY = {
     // Not a rule: bonds are only kept out of the stock and ETF sleeves. A
     // limit is a §7 amendment and goes here once İsmayıl has written it.
     bonds: { limit: 0, kind: "none" as SleeveKind },
+    // Same for deposits. They are not the §4 cash reserve, which counts
+    // only money that is free to use.
+    deposits: { limit: 0, kind: "none" as SleeveKind },
     cash: { limit: 0.1, kind: "cap" as SleeveKind },
   },
   /** §3: a capped sleeve more than 2pp above its cap forces a quarterly sell. */
@@ -117,6 +123,7 @@ const SYMBOL_SLEEVES: Record<string, Sleeve> = {
 // the asset, not to the broad-ETF sleeve, so /etf/ is tested last.
 const SLEEVE_MATCHERS: [RegExp, Sleeve][] = [
   [/istiqraz|bond/, "bonds"],
+  [/depozit|deposit/, "deposits"],
   [/qiymətli|metal|qızıl|gold|gümüş|silver/, "metals"],
   [/kripto|crypto|bitkoin|bitcoin|btc/, "bitcoin"],
   [/etf|indeks|index/, "broadEtf"],
@@ -286,6 +293,7 @@ export function computePolicyReport(
     metals: 0,
     bitcoin: 0,
     bonds: 0,
+    deposits: 0,
     cash: 0,
   };
   const stockPositions: PolicyHoldingInput[] = [];

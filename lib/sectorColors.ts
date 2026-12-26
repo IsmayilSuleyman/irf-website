@@ -20,6 +20,7 @@ const PALETTE = [
 const CASH_COLOR = "#16a34a"; // brand green — distinguishes the Cash bucket
 // Fixed, not hashed: the hash would hand bonds a stock sector's shade.
 const BOND_COLOR = "#6366f1"; // indigo
+const DEPOSIT_COLOR = "#0891b2"; // cyan — apart from Cash green, bond indigo
 const UNKNOWN_COLOR = "#94a3b8"; // slate — for blank / "Naməlum"
 
 function hash(s: string): number {
@@ -34,6 +35,7 @@ export function sectorColor(sector: string | null | undefined): string {
   if (/^cash$/i.test(s) || /nağd/i.test(s)) return CASH_COLOR;
   // No leading letter: /i does not match the dotted "İ" of "İstiqraz".
   if (/stiqraz|bond/i.test(s)) return BOND_COLOR;
+  if (/depozit|deposit/i.test(s)) return DEPOSIT_COLOR;
   if (/naməlum|unknown/i.test(s)) return UNKNOWN_COLOR;
   return PALETTE[hash(s.toLowerCase()) % PALETTE.length];
 }
