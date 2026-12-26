@@ -102,6 +102,7 @@ export function BalanceHero({
   rewardAzn = 0,
   interestAzn = 0,
   interestTodayAzn = 0,
+  interestFree = false,
   termMonths,
   annualRatePct,
   maturityBonusAzn,
@@ -123,6 +124,8 @@ export function BalanceHero({
   /** The interest credited this morning (yesterday's earning) — the "bu gün
    *  +X ₼" nudge in the meta line. */
   interestTodayAzn?: number;
+  /** The bank owner's own deposit: no daily interest. */
+  interestFree?: boolean;
   termMonths: number | null;
   annualRatePct: number | null;
   maturityBonusAzn: number | null;
@@ -158,7 +161,7 @@ export function BalanceHero({
 
   // Two products, two notes: a term deposit (Sheet term cells filled) pays
   // its whole interest at maturity and accrues nothing daily; an on-demand
-  // deposit earns the standing daily 10% effective annual.
+  // deposit earns the standing daily 10% effective annual — the owner's not.
   const depositNote = hasTierMeta ? (
     <>
       Bu müddətli depozitdir: faiz yalnız müddətin sonunda
@@ -166,6 +169,8 @@ export function BalanceHero({
       vaxtından əvvəl çıxarılan depozitlərə faiz gəliri verilmir. Müddətli
       depozitə günlük faiz hesablanmır.
     </>
+  ) : interestFree ? (
+    <>Bu, bankın sahibinin öz depozitidir: ona faiz hesablanmır.</>
   ) : (
     <>
       Depozitə hər Bakı günü faiz hesablanır — illik effektiv 10%. Hər günün
@@ -222,7 +227,10 @@ export function BalanceHero({
           its own contract and only shows leftover unsettled interest from
           its on-demand days. Amounts join once they round to a visible
           qəpik. */}
-      {!hasTierMeta ? (
+      {interestFree && !hasTierMeta ? (
+        <>{rewardAzn > 0 ? " · " : null}faizsiz</>
+      ) : null}
+      {!hasTierMeta && !interestFree ? (
         <>
           {rewardAzn > 0 ? " · " : null}
           günlük faiz (illik effektiv 10%)

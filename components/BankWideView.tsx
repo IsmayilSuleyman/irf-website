@@ -18,7 +18,12 @@ import { BankBalanceSheet } from "@/components/BankBalanceSheet";
 import { BankObligationsCard } from "@/components/BankObligationsCard";
 import { BankMoneyFlow, type FlowMap } from "@/components/BankMoneyFlow";
 import type { FlowEvent } from "@/lib/bankFlows";
-import type { FounderView } from "@/lib/bankFounder";
+import {
+  earnsDailyInterest,
+  isTermDeposit,
+  type FounderView,
+} from "@/lib/bankFounder";
+import { FUND_PRINCIPAL_NAME } from "@/lib/holdings";
 
 // Ümumbank baxışı in the bank's card language (CreditPanel / BalanceHero),
 // ordered the way a depositor actually reads it: the VERDICT first (health
@@ -758,19 +763,18 @@ export function BankWideView({
           {depositors.length > 0
             ? depositors.map((d, i) => {
                 // Empty term cells = the on-demand daily product (the same
-                // rule the accrual RPC keys off) — name it, so daily rows
+                // rule the accrual keys off) — name it, so daily rows
                 // don't read as products with no terms.
-                const isTermProduct =
-                  (d.termMonths != null && d.termMonths > 0) ||
-                  (d.annualRatePct != null && d.annualRatePct > 0);
                 const parts: string[] = [];
-                if (!isTermProduct) {
+                if (!isTermDeposit(d)) {
                   parts.push(
-                    `tələbli · illik effektiv ${DAILY_DEPOSIT_EFFECTIVE_ANNUAL_PCT}%`,
+                    earnsDailyInterest(d, FUND_PRINCIPAL_NAME)
+                      ? `tələbli · illik effektiv ${DAILY_DEPOSIT_EFFECTIVE_ANNUAL_PCT}%`
+                      : "tələbli · faizsiz",
                   );
                 }
                 if (d.termMonths != null) parts.push(`${d.termMonths} ay`);
-                if (d.annualRatePct != null) {
+                if (d.annualRatePct != null && d.annualRatePct > 0) {
                   parts.push(`${formatGroupedTrim(d.annualRatePct, 2)}%`);
                 }
                 if (d.maturityDate) {
