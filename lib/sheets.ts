@@ -3,6 +3,13 @@ import { getSheetsReadAuth } from "@/lib/googleAuth";
 import { unstable_cache } from "next/cache";
 import { USD_TO_AZN } from "@/lib/portfolio";
 import { parseSheetDateMs } from "@/lib/sheetDates";
+import {
+  BOND_SECTOR,
+  fundBondBook,
+  isBondRowSymbol,
+  parseFundBondRows,
+  type FundBondLot,
+} from "@/lib/fundBonds";
 import type { NavPoint } from "@/lib/priceHistory";
 
 export type Holder = {
@@ -62,6 +69,8 @@ export type Holding = {
   ref13wUsd: number | null;
   refYtdUsd: number | null;
   avg200Usd: number | null;
+  /** The bonds behind the "İSTİQRAZLAR" row; absent on every other row. */
+  bonds?: FundBondLot[];
 };
 
 // Official CBAR peg — canonical definition moved to the client-safe money
@@ -315,7 +324,96 @@ function parseHoldings(rows: string[][]): Holding[] {
 
 export async function getHoldings(): Promise<Holding[]> {
   const snap = await getSheetSnapshot();
-  return parseHoldings(snap.watchlist);
+  const holdings = parseHoldings(snap.watchlist);
+  // The bond tab is read only once the Watchlist carries its row.
+  if (!holdings.some((h) => isBondRowSymbol(h.symbol))) return holdings;
+  const { lots, skipped } = parseFundBondRows(
+    await getBondSheetRows(),
+    sheetTodayIso(),
+  );
+  if (skipped.length > 0) {
+    console.error("İstiqrazlar rows that could not be read:", skipped);
+  }
+  return withFundBonds(holdings, lots);
+}
+
+/**
+ * Puts the bonds behind the Watchlist's bond row. The row's VALUE stays the
+ * sheet's — it is what the unit price was computed from; the tab adds the
+ * cost, the result and the daily interest that one line cannot express.
+ */
+export function withFundBonds(
+  holdings: Holding[],
+  lots: FundBondLot[],
+): Holding[] {
+  const book = lots.length > 0 ? fundBondBook(lots) : null;
+  return holdings.map((h) => {
+    if (!isBondRowSymbol(h.symbol)) return h;
+    const row = { ...h, sector: h.sector ?? BOND_SECTOR };
+    if (!book) return row;
+    return {
+      ...row,
+      bonds: book.lots,
+      costBasisAzn: book.costAzn,
+      changePct: book.changePct,
+      totalPnlUsd: book.pnlAzn, // AZN, like every row's (see the type)
+      dayChangeUsd: book.dailyAzn,
+      dayChangePct: book.valueAzn > 0 ? book.dailyAzn / book.valueAzn : null,
+    };
+  });
+}
+
+// The spreadsheet runs on New York time, so its TODAY() turns over in the
+// Baku morning. The bonds follow the same clock: the listed values then
+// always add up to the row the sheet computed.
+function sheetTodayIso(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/New_York",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(now);
+}
+
+// The fund's own bonds (the İstiqrazlar tab). Isolated like Aktivlər: a tab
+// that doesn't exist reads as empty, transient failures are never cached.
+// Raw values, so 99,34% arrives as 0.9934 whatever the cell's format.
+const getCachedBondSheetRows = unstable_cache(
+  async (): Promise<unknown[][]> => {
+    const sheetId = process.env.SHEET_ID;
+    if (!sheetId) return [];
+    try {
+      const sheets = sheetsApi({ version: "v4", auth: getAuth() });
+      const res = await sheets.spreadsheets.values.get({
+        spreadsheetId: sheetId,
+        range: "'İstiqrazlar'!A2:M60",
+        valueRenderOption: "UNFORMATTED_VALUE",
+        dateTimeRenderOption: "FORMATTED_STRING",
+      });
+      return (res.data.values ?? []) as unknown[][];
+    } catch (err) {
+      const code = (err as { code?: number | string })?.code;
+      if (code === 400 || code === 404 || code === "400" || code === "404") {
+        return [];
+      }
+      throw err;
+    }
+  },
+  ["irf-fund-bonds"],
+  { revalidate: 60, tags: ["sheet"] },
+);
+
+let lastGoodBondRows: unknown[][] | null = null;
+
+async function getBondSheetRows(): Promise<unknown[][]> {
+  try {
+    const rows = await getCachedBondSheetRows();
+    lastGoodBondRows = rows;
+    return rows;
+  } catch (err) {
+    console.error("İstiqrazlar sheet fetch failed, serving fallback:", err);
+    return lastGoodBondRows ?? [];
+  }
 }
 
 export type AssetTransaction = {

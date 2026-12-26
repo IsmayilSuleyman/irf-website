@@ -103,7 +103,9 @@ export async function loadStudioData(): Promise<StudioData> {
         p: Math.round(n.p * 1e4) / 1e4,
       })),
       sectors: slices,
-      holdingCount: holdings.filter((h) => !h.isCash && h.percent > 0).length,
+      holdingCount: holdings
+        .filter((h) => !h.isCash && h.percent > 0)
+        .reduce((n, h) => n + (h.bonds?.length || 1), 0),
       sectorCount,
     };
   }
