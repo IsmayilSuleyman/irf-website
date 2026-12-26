@@ -1341,7 +1341,7 @@ const ASSET_TONE: Record<AssetKey, [string, string]> = {
 };
 
 /** A round coin with the asset's mark on it, centred on (cx, cy). */
-function assetEmblem(ctx: Ctx, key: AssetKey, cx: number, cy: number, d: number): void {
+export function assetEmblem(ctx: Ctx, key: AssetKey, cx: number, cy: number, d: number): void {
   const [deep, bright] = ASSET_TONE[key];
   const r = d / 2;
   ctx.save();

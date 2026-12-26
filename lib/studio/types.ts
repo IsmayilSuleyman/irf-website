@@ -1,4 +1,5 @@
 import type { ProductTerm } from "@/lib/bankTermsData";
+import type { NewsTicker } from "@/lib/newsTickers";
 
 // Reklam studiyası (/studio) — shared, client-safe types.
 //
@@ -26,6 +27,7 @@ export type TemplateId =
   | "manifest"
   | "reasons"
   | "news"
+  | "article"
   | "asset";
 
 export type Format = {
@@ -111,6 +113,22 @@ export type AssetFact = {
   changes: Record<PeriodId, PeriodFact | null>;
 };
 
+/** One post from «Fondumuz haqqında xəbərlər» (lib/fundNews). */
+export type NewsFact = {
+  id: string;
+  title: string;
+  body: string;
+  imageUrl: string | null;
+  /** Baku calendar day it was published, YYYY-MM-DD. */
+  dateIso: string;
+  /** Its pinned tickers, as the studio's field shows them: "BTC-USD, İRF". */
+  tickers: string;
+};
+
+/** A ticker chip: the quote, and the company logo as a data URL (null where
+ *  the app draws a mark of its own, or there is no logo). */
+export type TickerFact = NewsTicker & { logo: string | null };
+
 export type FundFacts = {
   unitPrice: number;
   /** Recorded unit prices, oldest first, thinned for the wire. */
@@ -126,7 +144,8 @@ export type FundFacts = {
  * The live figures the posters quote. Everything here is either already
  * public on /ismayilbank (rate tiers, the liquidity ratio) or a number
  * about the fund as a whole (unit price, its change, sector weights) — no
- * balances, no holders, nothing per person.
+ * balances, no holders, nothing per person. `news` is the exception: posts
+ * written for signed-in members, which İsmayıl may choose to share.
  */
 export type StudioData = {
   /** Baku calendar day the figures were read, YYYY-MM-DD. */
@@ -141,4 +160,8 @@ export type StudioData = {
   rewardAzn: number;
   /** The purchasable assets with their live prices; empty when Yahoo is down. */
   assets: AssetFact[];
+  /** The fund's news, newest first. */
+  news: NewsFact[];
+  /** Live quotes by symbol: İRF, and every ticker the news items pin. */
+  tickers: Record<string, TickerFact>;
 };

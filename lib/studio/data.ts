@@ -4,7 +4,10 @@ import { getBankProductTerms } from "@/lib/bankTerms";
 import { DEFAULT_TERMS } from "@/lib/bankTermsData";
 import { getBondFundingAzn, getBondFundingBreakdown } from "@/lib/bonds";
 import { DAILY_REWARD_AZN, bakuDayIso } from "@/lib/dailyReward";
-import { getPriceHistory } from "@/lib/priceHistory";
+import { getLiveFundDelta } from "@/lib/extendedPortfolio";
+import { getFundNews } from "@/lib/fundNews";
+import { FUND_TICKER, parseTickers, tickerField, type NewsTicker } from "@/lib/newsTickers";
+import { dayChangeReference, getPriceHistory } from "@/lib/priceHistory";
 import {
   PURCHASABLE_ASSETS,
   getAssetQuotes,
@@ -18,6 +21,7 @@ import {
   sortedTerms,
   thinNav,
 } from "@/lib/studio/facts";
+import { withLogos } from "@/lib/studio/tickers";
 import type {
   AssetFact,
   AssetKey,
@@ -34,6 +38,9 @@ import type {
 // Each read settles to a fallback instead of rejecting: a Sheets or
 // Supabase hiccup costs that one template its live figures, not the page.
 
+/** Posts can run to 8000 characters; the newest few dozen are plenty. */
+const NEWS_OFFERED = 40;
+
 async function settle<T>(what: string, read: Promise<T>, fallback: T): Promise<T> {
   try {
     return await read;
@@ -47,19 +54,34 @@ export async function loadStudioData(): Promise<StudioData> {
   const asOfIso = bakuDayIso();
 
   const assetSymbols = PURCHASABLE_ASSETS.map((a) => a.symbol);
-  const [terms, bondRows, fund, history, holdings, accounts, bondFunding, hdrs, quotes, closes] =
-    await Promise.all([
-      settle("bank terms", getBankProductTerms(), DEFAULT_TERMS),
-      settle("bond series", getBondFundingBreakdown(), []),
-      settle("fund data", getFundData(), null),
-      settle("price history", getPriceHistory(), []),
-      settle("holdings", getHoldings(), []),
-      settle("bank accounts", getBankAccounts(), []),
-      settle("bond funding", getBondFundingAzn(), 0),
-      headers(),
-      settle("asset quotes", getAssetQuotes(assetSymbols), {}),
-      settle("asset closes", getAssetYearCloses(assetSymbols), {}),
-    ]);
+  const holdingsRead = getHoldings();
+  const [
+    terms,
+    bondRows,
+    fund,
+    history,
+    holdings,
+    accounts,
+    bondFunding,
+    hdrs,
+    quotes,
+    closes,
+    fundNews,
+    liveDelta,
+  ] = await Promise.all([
+    settle("bank terms", getBankProductTerms(), DEFAULT_TERMS),
+    settle("bond series", getBondFundingBreakdown(), []),
+    settle("fund data", getFundData(), null),
+    settle("price history", getPriceHistory(), []),
+    settle("holdings", holdingsRead, []),
+    settle("bank accounts", getBankAccounts(), []),
+    settle("bond funding", getBondFundingAzn(), 0),
+    headers(),
+    settle("asset quotes", getAssetQuotes(assetSymbols), {}),
+    settle("asset closes", getAssetYearCloses(assetSymbols), {}),
+    settle("fund news", getFundNews(), { fresh: [], archive: [] }),
+    settle("live price", holdingsRead.then(getLiveFundDelta), { deltaAzn: 0, mode: null }),
+  ]);
 
   const assets: AssetFact[] = [];
   for (const a of PURCHASABLE_ASSETS) {
@@ -110,6 +132,26 @@ export async function loadStudioData(): Promise<StudioData> {
     };
   }
 
+  // The pinned tickers of the news on offer, and İRF always: its price is
+  // the dashboard's live one (the Sheet's, moved by the live fund-wide
+  // delta), so a poster agrees with the ticker strip.
+  const newsItems = [...fundNews.fresh, ...fundNews.archive].slice(0, NEWS_OFFERED);
+  const livePrice =
+    fund && fund.totalUnits > 0
+      ? unitPrice + liveDelta.deltaAzn / fund.totalUnits
+      : unitPrice;
+  const lastClose = dayChangeReference(history)?.price ?? 0;
+  const pinned = new Map<string, NewsTicker>(
+    newsItems.flatMap((n) => n.tickers).map((t) => [t.symbol, t]),
+  );
+  pinned.set(FUND_TICKER, {
+    symbol: FUND_TICKER,
+    price: livePrice > 0 ? livePrice : null,
+    currency: "azn",
+    dayPct: livePrice > 0 && lastClose > 0 ? livePrice / lastClose - 1 : null,
+  });
+  const tickers = await withLogos([...pinned.values()]);
+
   const deposits = accounts.reduce((s, a) => s + a.depositedAzn, 0);
   const loans = accounts.reduce((s, a) => s + a.outstandingLoanAzn, 0);
 
@@ -137,5 +179,14 @@ export async function loadStudioData(): Promise<StudioData> {
       accounts.length > 0 ? liquidityRatioPct(deposits, bondFunding, loans) : null,
     rewardAzn: DAILY_REWARD_AZN,
     assets,
+    news: newsItems.map((n) => ({
+      id: n.id,
+      title: n.title,
+      body: n.body,
+      imageUrl: n.imageUrl,
+      dateIso: bakuDayIso(new Date(n.createdAt)),
+      tickers: tickerField(parseTickers(n.ticker)),
+    })),
+    tickers: Object.fromEntries(tickers.map((t) => [t.symbol, t])),
   };
 }

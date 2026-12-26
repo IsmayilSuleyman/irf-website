@@ -13,7 +13,8 @@ import { loadStudioData } from "@/lib/studio/data";
 // owner tools. Nothing here writes anywhere (the posters are painted in
 // the browser and leave it as PNGs), so the gate keeps the tool private
 // rather than guarding data — every figure a poster quotes is one the site
-// already shows.
+// already shows. The one thing it can take outside is a news post, which
+// is written for members: sharing it is İsmayıl's call, hence owner only.
 //
 // The route is /studio, not /ads or /reklam: content blockers drop
 // requests whose path looks like advertising, page chunks included.
@@ -25,11 +26,16 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function StudioPage() {
+export default async function StudioPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
   const user = await requireFamilyUser("/studio");
   if (!isOwnerEmail(user.email)) redirect("/portal");
 
-  const data = await loadStudioData();
+  // ?xeber=<id>: «Paylaş» on a news item of the dashboard opens its poster.
+  const [data, sp] = await Promise.all([loadStudioData(), searchParams]);
 
   return (
     <main className="min-h-screen pb-16">
@@ -76,7 +82,10 @@ export default async function StudioPage() {
         </p>
 
         <div className="mt-7">
-          <PosterStudio data={data} />
+          <PosterStudio
+            data={data}
+            openNews={typeof sp.xeber === "string" ? sp.xeber : null}
+          />
         </div>
       </section>
     </main>

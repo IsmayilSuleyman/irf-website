@@ -9,7 +9,11 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { PosterCanvas, usePosterKit } from "@/components/studio/PosterCanvas";
+import { findTickers } from "@/app/studio/ticker-actions";
+import { PosterCanvas, usePhotos, usePosterKit } from "@/components/studio/PosterCanvas";
+import { parseTickers, tickerName } from "@/lib/newsTickers";
+import { parseFocus } from "@/lib/studio/article";
+import { pricedTickers } from "@/lib/studio/chips";
 import {
   azDate,
   azn,
@@ -17,7 +21,8 @@ import {
   ratePct,
   topTerm,
 } from "@/lib/studio/facts";
-import { renderPoster } from "@/lib/studio/render";
+import { photoOf } from "@/lib/studio/paint";
+import { renderPoster, type RenderReport } from "@/lib/studio/render";
 import {
   BOTTOM_FIELDS,
   BRAND_NAMES,
@@ -26,6 +31,8 @@ import {
   TOP_FIELDS,
   buildSpec,
   firstTemplate,
+  resetSlot,
+  switchVariant,
   templatesFor,
   type FieldDef,
   type Slot,
@@ -42,6 +49,7 @@ import {
   type StudioData,
   type StyleId,
   type TemplateId,
+  type TickerFact,
 } from "@/lib/studio/types";
 
 // Reklam studiyası — İsmayıl's poster maker. Left: what the poster says and
@@ -63,7 +71,7 @@ type StudioState = {
   format: FormatId;
   /** Address printed on every poster; null = the host the studio runs on. */
   site: string | null;
-  /** Per brand + template: variant, slogan, typed-over fields. */
+  /** Per brand + template (see slotKey): variant, slogan, typed-over fields. */
   slots: Record<string, Slot>;
 };
 
@@ -75,7 +83,11 @@ const FORMAT_SLUG: Record<FormatId, string> = {
   wide: "ufuqi",
 };
 
-const slotKey = (brand: Brand, template: TemplateId) => `${brand}:${template}`;
+/** Each brand has its own draft of a template, except where the template
+ *  shows one text in either brand's colours: switching the brand must keep
+ *  the news item on screen. */
+const slotKey = (brand: Brand, template: TemplateId) =>
+  TEMPLATES[template].ownTexts ? template : `${brand}:${template}`;
 
 function initialState(data: StudioData): StudioState {
   return {
@@ -86,6 +98,21 @@ function initialState(data: StudioData): StudioState {
     format: "story",
     site: null,
     slots: {},
+  };
+}
+
+/** The studio opened on one news item, as the fund's poster. A draft of the
+ *  same item is picked up where it was left. */
+function openedOn(state: StudioState, newsId: string): StudioState {
+  const key = slotKey("irf", "article");
+  return {
+    ...state,
+    brand: "irf",
+    template: "article",
+    slots: {
+      ...state.slots,
+      [key]: switchVariant(TEMPLATES.article, state.slots[key] ?? EMPTY_SLOT, newsId),
+    },
   };
 }
 
@@ -105,10 +132,19 @@ function reviveState(raw: unknown, data: StudioData): StudioState | null {
     for (const [key, value] of Object.entries(r.slots as Record<string, unknown>)) {
       if (!value || typeof value !== "object") continue;
       const s = value as Record<string, unknown>;
+      // What was typed over a news item that is gone must not end up on
+      // the one shown in its place.
+      const own = TEMPLATES[key.split(":").pop() as TemplateId];
+      if (
+        own?.ownTexts &&
+        !own.variants?.(data, brand)?.items.some((item) => item.id === s.variant)
+      ) {
+        continue;
+      }
       const edits: Record<string, string> = {};
       if (s.edits && typeof s.edits === "object") {
         for (const [k, v] of Object.entries(s.edits as Record<string, unknown>)) {
-          if (typeof v === "string") edits[k] = v.slice(0, 400);
+          if (typeof v === "string") edits[k] = v.slice(0, 8000);
         }
       }
       slots[key] = {
@@ -186,6 +222,7 @@ function Field({
   def,
   value,
   edited,
+  warning,
   tone,
   onChange,
   onRestore,
@@ -193,6 +230,8 @@ function Field({
   def: FieldDef;
   value: string;
   edited: boolean;
+  /** Something about the value that needs his attention. */
+  warning?: string | null;
   tone: Tone;
   onChange: (value: string) => void;
   onRestore: () => void;
@@ -223,8 +262,8 @@ function Field({
         <textarea
           id={id}
           value={value}
-          rows={2}
-          maxLength={400}
+          rows={def.rows ?? 2}
+          maxLength={def.maxLength ?? 400}
           onChange={(e) => onChange(e.target.value)}
           className={`mt-1 resize-y ${input}`}
         />
@@ -237,12 +276,72 @@ function Field({
           className={`mt-1 ${input}`}
         />
       )}
+      {warning ? (
+        <p className="mt-1 text-[11px] leading-4 text-status-warn dark:text-amber-400">
+          {warning}
+        </p>
+      ) : null}
       {def.hint ? (
         <p className="mt-1 text-[11px] leading-4 text-black/45 dark:text-white/50">
           {def.hint}
         </p>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Which part of the picture has to stay in view. Every size crops it
+ * differently, so instead of a crop per size there is one point to keep:
+ * tap it on the picture, or nudge it with the arrow keys.
+ */
+function FocusPicker({
+  url,
+  value,
+  onChange,
+}: {
+  url: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const point = parseFocus(value);
+  const move = (x: number, y: number) => {
+    const at = (n: number) => String(Math.round(Math.min(1, Math.max(0, n)) * 100) / 100);
+    onChange(`${at(x)},${at(y)}`);
+  };
+  const STEP = 0.05;
+  const nudges: Record<string, [number, number]> = {
+    ArrowLeft: [-STEP, 0],
+    ArrowRight: [STEP, 0],
+    ArrowUp: [0, -STEP],
+    ArrowDown: [0, STEP],
+  };
+  return (
+    <button
+      type="button"
+      aria-label="Şəklin görünməli olan yeri. Ox düymələri ilə tərpət."
+      onClick={(e) => {
+        // A key press "clicks" the middle of the button — not a choice.
+        if (e.detail === 0) return;
+        const box = e.currentTarget.getBoundingClientRect();
+        move((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
+      }}
+      onKeyDown={(e) => {
+        const by = nudges[e.key];
+        if (!by) return;
+        e.preventDefault();
+        move(point.x + by[0], point.y + by[1]);
+      }}
+      className="relative block w-fit max-w-full cursor-crosshair overflow-hidden rounded-2xl"
+    >
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt="" draggable={false} className="block max-h-44 w-auto max-w-full" />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute h-9 w-9 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-white/20 shadow-[0_0_0_1.5px_rgba(0,0,0,0.45),0_4px_14px_rgba(0,0,0,0.35)]"
+        style={{ left: `${point.x * 100}%`, top: `${point.y * 100}%` }}
+      />
+    </button>
   );
 }
 
@@ -258,14 +357,37 @@ function downloadBlob(blob: Blob, name: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
-export function PosterStudio({ data }: { data: StudioData }) {
-  const { assets, tick, family } = usePosterKit();
-  const [state, setState] = useState<StudioState>(() => initialState(data));
+export function PosterStudio({
+  data: loaded,
+  openNews = null,
+}: {
+  data: StudioData;
+  /** Open on this news item («Paylaş» on the dashboard's news card). */
+  openNews?: string | null;
+}) {
+  const { assets, tick: kitTick, family } = usePosterKit();
+  // Tickers typed here that the page didn't come with, once looked up.
+  const [found, setFound] = useState<Record<string, TickerFact>>({});
+  const data = useMemo(
+    () => ({ ...loaded, tickers: { ...loaded.tickers, ...found } }),
+    [loaded, found],
+  );
+  const [opened] = useState(() =>
+    data.news.some((n) => n.id === openNews) ? openNews : null,
+  );
+  const [state, setState] = useState<StudioState>(() =>
+    opened
+      ? // The card it was tapped on is a dark plate more often than not, and
+        // pictures melt best into a dark ground.
+        openedOn({ ...initialState(data), style: "dark" }, opened)
+      : initialState(data),
+  );
   const [restored, setRestored] = useState(false);
   const [canShare, setCanShare] = useState(false);
   const [canCopy, setCanCopy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [clipped, setClipped] = useState(false);
   const [stageInView, setStageInView] = useState(true);
   const stageRef = useRef<HTMLDivElement | null>(null);
 
@@ -302,6 +424,37 @@ export function PosterStudio({ data }: { data: StudioData }) {
     [data, brand, style, motif],
   );
 
+  // ── Tickers ────────────────────────────────────────────────────────────
+  const typedTickers = parseTickers(spec.values.ticker);
+  const unknown = typedTickers.filter((s) => !(s in data.tickers)).join(",");
+  useEffect(() => {
+    if (!unknown) return;
+    // Waits for the typing to pause: "NV" on the way to "NVDA" is no ticker.
+    const id = setTimeout(() => {
+      findTickers(unknown).then(
+        (facts) =>
+          setFound((f) => ({ ...f, ...Object.fromEntries(facts.map((t) => [t.symbol, t])) })),
+        (err) => console.error("[studio] ticker lookup failed:", err),
+      );
+    }, 700);
+    return () => clearTimeout(id);
+  }, [unknown]);
+  const unpriced = typedTickers.filter((s) => s in data.tickers && data.tickers[s].price == null);
+
+  // ── News pictures and logos ────────────────────────────────────────────
+  const photoUrl = spec.values.photo ?? "";
+  const { tick: photoTick } = usePhotos(
+    [spec, ...gallery.map((g) => g.spec)].flatMap(({ values }) => [
+      values.photo ?? "",
+      ...pricedTickers(values.ticker, data).map((t) => t.logo ?? ""),
+    ]),
+  );
+  const tick = kitTick + photoTick;
+  // Not yet asked for (null) counts as loading: the effect asks right after.
+  const photo = photoUrl ? (photoOf(photoUrl) ?? "loading") : null;
+  const photoLoading = photo === "loading";
+  const onReport = useCallback((r: RenderReport) => setClipped(r.clipped), []);
+
   // ── Draft persistence ──────────────────────────────────────────────────
   // Read once, after mount (the server render can't know the draft). A
   // later refresh of `data` must not re-read it: the stored copy trails
@@ -313,12 +466,18 @@ export function PosterStudio({ data }: { data: StudioData }) {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       const revived = raw ? reviveState(JSON.parse(raw), data) : null;
-      if (revived) setState(revived);
+      if (revived) setState(opened ? openedOn(revived, opened) : revived);
     } catch {
       // Private mode or a mangled draft: start fresh.
     }
+    // The draft holds the choice from here on: a reload must not jump back
+    // to the item the page was once opened on. A tick later, because Next
+    // wraps replaceState in an effect that on a first load runs after this.
+    if (opened) {
+      setTimeout(() => window.history.replaceState(null, "", window.location.pathname), 0);
+    }
     setRestored(true);
-  }, [data]);
+  }, [data, opened]);
 
   useEffect(() => {
     if (!restored) return;
@@ -400,7 +559,10 @@ export function PosterStudio({ data }: { data: StudioData }) {
       // Typing the live text back is the same as never having edited it.
       if (value === live) delete edits[field];
       else edits[field] = value;
-      return { ...s, edits };
+      // An edit belongs to the news item it was typed over, so "the newest"
+      // becomes that item: tomorrow's news must not inherit it.
+      const variant = tpl.ownTexts ? (s.variant ?? liveValues.article ?? null) : s.variant;
+      return { ...s, variant, edits };
     });
   };
 
@@ -426,14 +588,7 @@ export function PosterStudio({ data }: { data: StudioData }) {
     });
   };
 
-  const pickVariant = (id: string) => {
-    patchSlot((s) => {
-      // The variant's own figures must show: drop what was typed over them.
-      const edits = { ...s.edits };
-      for (const f of tpl.fields) delete edits[f.key];
-      return { ...s, variant: id, edits };
-    });
-  };
+  const pickVariant = (id: string) => patchSlot((s) => switchVariant(tpl, s, id));
 
   const pickBrand = (next: Brand) => {
     setState((st) => ({
@@ -459,8 +614,10 @@ export function PosterStudio({ data }: { data: StudioData }) {
       const prev = st.slots[k] ?? EMPTY_SLOT;
       const count = next.ideas(data, st.brand, prev.variant).length;
       const edits = { ...prev.edits };
-      delete edits.headline;
-      delete edits.sub;
+      if (!next.ownTexts) {
+        delete edits.headline;
+        delete edits.sub;
+      }
       return {
         ...st,
         template: next.id,
@@ -475,10 +632,11 @@ export function PosterStudio({ data }: { data: StudioData }) {
   };
 
   // ── Export ─────────────────────────────────────────────────────────────
+  // A news item is filed under its own day, everything else under today.
+  const fileDay = spec.values.dateIso || data.asOfIso;
   const fileName = useCallback(
-    (f: FormatId) =>
-      `${BRAND_NAMES[brand].slug}-${tpl.slug}-${FORMAT_SLUG[f]}-${data.asOfIso}.png`,
-    [brand, tpl.slug, data.asOfIso],
+    (f: FormatId) => `${BRAND_NAMES[brand].slug}-${tpl.slug}-${FORMAT_SLUG[f]}-${fileDay}.png`,
+    [brand, tpl.slug, fileDay],
   );
 
   // ONE off-screen canvas for every export. iOS Safari counts each
@@ -596,10 +754,25 @@ export function PosterStudio({ data }: { data: StudioData }) {
     return out;
   }, [data]);
 
-  const fields: FieldDef[] = [...TOP_FIELDS, ...tpl.fields, ...BOTTOM_FIELDS];
+  const fields: FieldDef[] = [
+    ...(tpl.topFields ?? TOP_FIELDS),
+    ...tpl.fields,
+    ...BOTTOM_FIELDS,
+  ];
   const isEdited = (field: string) =>
     field === "url" ? site != null : field in slot.edits;
-  const dirty = Object.keys(slot.edits).length > 0 || slot.idea !== 0 || slot.variant != null;
+  const dirty =
+    Object.keys(slot.edits).length > 0 ||
+    slot.idea !== 0 ||
+    (slot.variant != null && !tpl.ownTexts);
+  // The default variant names itself in the live values.
+  const currentVariant =
+    slot.variant ??
+    liveValues.period ??
+    liveValues.asset ??
+    liveValues.series ??
+    liveValues.article;
+  const exporting = busy || photoLoading;
   const posterLabel = `${BRAND_NAMES[brand].label} — ${tpl.label}: ${plainText(spec.values.headline ?? "")}`;
 
   const outlineBtn = `inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl border border-black/10 bg-white/80 px-4 py-2.5 text-sm font-semibold text-black/70 transition disabled:opacity-50 dark:border-white/15 dark:bg-white/10 dark:text-white/75 sm:flex-none ${tone.hover}`;
@@ -635,6 +808,7 @@ export function PosterStudio({ data }: { data: StudioData }) {
               assets={assets}
               tick={tick}
               pixelWidth={fmt.w}
+              onReport={onReport}
               className="block h-auto max-h-[58vh] w-auto max-w-full rounded-2xl shadow-[0_24px_60px_rgba(0,0,0,0.22)] lg:max-h-[calc(100vh-19rem)]"
             />
           </div>
@@ -672,26 +846,39 @@ export function PosterStudio({ data }: { data: StudioData }) {
             })}
           </div>
 
+          {clipped || photo === "failed" ? (
+            <p className="mt-3 px-1 text-[12px] leading-5 text-status-warn dark:text-amber-400">
+              {clipped
+                ? "Mətn bu ölçüyə sığmadı, sonu «…» ilə kəsilib. Qısalt və ya başqa ölçü seç."
+                : "Xəbərin şəkli açılmadı, poster şəkilsiz hazırlandı. Səhifəni yenilə."}
+            </p>
+          ) : null}
+
           <div className="mt-3 flex flex-wrap gap-2">
             {canShare ? (
-              <button type="button" onClick={share} disabled={busy} className={solidBtn}>
+              <button type="button" onClick={share} disabled={exporting} className={solidBtn}>
                 Paylaş
               </button>
             ) : null}
             <button
               type="button"
               onClick={download}
-              disabled={busy}
+              disabled={exporting}
               className={canShare ? outlineBtn : solidBtn}
             >
               PNG yüklə
             </button>
             {canCopy ? (
-              <button type="button" onClick={copy} disabled={busy} className={outlineBtn}>
+              <button type="button" onClick={copy} disabled={exporting} className={outlineBtn}>
                 Kopyala
               </button>
             ) : null}
-            <button type="button" onClick={downloadAll} disabled={busy} className={outlineBtn}>
+            <button
+              type="button"
+              onClick={downloadAll}
+              disabled={exporting}
+              className={outlineBtn}
+            >
               Bütün ölçülər
             </button>
           </div>
@@ -849,7 +1036,7 @@ export function PosterStudio({ data }: { data: StudioData }) {
             dirty ? (
               <button
                 type="button"
-                onClick={() => patchSlot(() => EMPTY_SLOT)}
+                onClick={() => patchSlot((s) => resetSlot(tpl, s))}
                 className={`text-[10px] font-semibold uppercase tracking-[0.12em] text-black/45 transition dark:text-white/50 ${tone.hover}`}
               >
                 Sıfırla
@@ -858,20 +1045,31 @@ export function PosterStudio({ data }: { data: StudioData }) {
           }
         >
           <div className="flex flex-col gap-3.5">
-            {variants ? (
+            {variants?.dropdown ? (
+              <label className="block">
+                <span className="text-[11px] font-semibold text-black/55 dark:text-white/60">
+                  {variants.title}
+                </span>
+                <select
+                  value={currentVariant}
+                  onChange={(e) => pickVariant(e.target.value)}
+                  className={`mt-1 w-full truncate rounded-xl border border-black/10 bg-white px-3 py-2 text-base text-ink outline-none transition dark:border-white/15 dark:bg-[#1a201c] dark:text-white/90 sm:text-sm ${tone.focus}`}
+                >
+                  {variants.items.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : variants ? (
               <div>
                 <p className="text-[11px] font-semibold text-black/55 dark:text-white/60">
                   {variants.title}
                 </p>
                 <div className="mt-1.5 flex flex-wrap gap-2">
                   {variants.items.map((item) => {
-                    // The default variant names itself in the live values.
-                    const current =
-                      slot.variant ??
-                      liveValues.period ??
-                      liveValues.asset ??
-                      liveValues.series;
-                    const active = current === item.id;
+                    const active = currentVariant === item.id;
                     return (
                       <button
                         key={item.id}
@@ -885,6 +1083,35 @@ export function PosterStudio({ data }: { data: StudioData }) {
                     );
                   })}
                 </div>
+              </div>
+            ) : null}
+
+            {liveValues.photo ? (
+              <div>
+                <div className="flex items-baseline justify-between gap-3">
+                  <p className="text-[11px] font-semibold text-black/55 dark:text-white/60">
+                    Şəkil
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => (photoUrl ? setField("photo", "") : restoreField("photo"))}
+                    className={`text-[10px] font-semibold uppercase tracking-[0.12em] text-black/45 transition dark:text-white/50 ${tone.hover}`}
+                  >
+                    {photoUrl ? "Gizlət" : "Göstər"}
+                  </button>
+                </div>
+                {photoUrl ? (
+                  <div className="mt-1.5">
+                    <FocusPicker
+                      url={photoUrl}
+                      value={spec.values.focus ?? ""}
+                      onChange={(value) => setField("focus", value)}
+                    />
+                    <p className="mt-1.5 text-[11px] leading-4 text-black/45 dark:text-white/50">
+                      Şəkil hər ölçüdə başqa cür kəsilir. Görünməli olan yerə toxun.
+                    </p>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 
@@ -909,6 +1136,11 @@ export function PosterStudio({ data }: { data: StudioData }) {
                 def={def}
                 value={spec.values[def.key] ?? ""}
                 edited={isEdited(def.key)}
+                warning={
+                  def.key === "ticker" && unpriced.length > 0
+                    ? `${unpriced.map((s) => `«${tickerName(s)}»`).join(", ")} üçün qiymət tapılmadı, posterdə görünmür.`
+                    : null
+                }
                 tone={tone}
                 onChange={(value) => setField(def.key, value)}
                 onRestore={() => restoreField(def.key)}

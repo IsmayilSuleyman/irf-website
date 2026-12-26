@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   balancePara,
   fitText,
+  glyphs,
   parseRich,
   plainText,
+  splitLongWords,
   wrapPara,
   type Word,
 } from "@/lib/studio/text";
@@ -44,6 +46,12 @@ describe("parseRich", () => {
     expect(flat(words)).toBe("bir iki üç");
   });
 
+  it("leaves a list bullet as it is", () => {
+    const paras = parseRich("Siyahı:\n* bir\n* *iki*");
+    expect(paras.map(flat)).toEqual(["Siyahı:", "* bir", "* iki"]);
+    expect(paras[2].map((w) => w[0].accent)).toEqual([false, true]);
+  });
+
   it("breaks paragraphs on Enter and drops blank lines at the ends", () => {
     const paras = parseRich("\n\nbir\n\niki\r\n\n");
     expect(paras.map(flat)).toEqual(["bir", "", "iki"]);
@@ -57,6 +65,25 @@ describe("parseRich", () => {
 describe("plainText", () => {
   it("strips the markup and collapses whitespace", () => {
     expect(plainText("Fonda *ortaq*\n ol.")).toBe("Fonda ortaq ol.");
+  });
+});
+
+describe("glyphs", () => {
+  it("counts what a reader would", () => {
+    expect(glyphs("İRF₼")).toEqual(["İ", "R", "F", "₼"]);
+    expect(glyphs("🇦🇿!")).toEqual(["🇦🇿", "!"]);
+    expect(glyphs("👨‍👩‍👧")).toHaveLength(1);
+  });
+});
+
+describe("splitLongWords", () => {
+  it("cuts only the word that can't fit, keeping its colours", () => {
+    const words = splitLongWords(para("ab cdefgh*ij*k"), 4, wordEm);
+    expect(words.map((w) => w.map((s) => s.text).join(""))).toEqual(["ab", "cdef", "ghij", "k"]);
+    expect(words[2]).toEqual([
+      { text: "gh", accent: false },
+      { text: "ij", accent: true },
+    ]);
   });
 });
 
@@ -134,7 +161,40 @@ describe("fitText", () => {
     );
     expect(fit.size).toBe(10);
     expect(fit.clipped).toBe(true);
+    // One word per line at that size, so the dots have nowhere else to go.
     expect(fit.lines.map(flat)).toEqual(["aaaa…"]);
+  });
+
+  it("makes room for the ellipsis inside the line", () => {
+    const fit = fitText(
+      parseRich("aa bb cc dd ee ff"),
+      { maxW: 80, maxH: 10, maxSize: 10, minSize: 10, lineHeight: 1 },
+      wordEm,
+      SPACE,
+    );
+    // "aa bb cc" fills the 8em line; with the dots only two words fit.
+    expect(fit.lines.map(flat)).toEqual(["aa bb…"]);
+  });
+
+  it("does not end on the blank line of a paragraph break", () => {
+    const fit = fitText(
+      parseRich("aa\n\nbb\n\ncc"),
+      { maxW: 80, maxH: 20, maxSize: 10, minSize: 10, lineHeight: 1 },
+      wordEm,
+      SPACE,
+    );
+    expect(fit.lines.map(flat)).toEqual(["aa…"]);
+  });
+
+  it("splits a long address in running text, where a headline would shrink", () => {
+    const box = { maxW: 100, maxH: 1000, maxSize: 10, minSize: 2, lineHeight: 1 };
+    const text = parseRich("bax: abcdefghijklmnopqrst");
+    const running = fitText(text, { ...box, splitWords: true }, wordEm, SPACE);
+    expect(running.size).toBe(10);
+    expect(running.lines.map(flat)).toEqual(["bax:", "abcdefghij", "klmnopqrst"]);
+    const headline = fitText(text, box, wordEm, SPACE);
+    expect(headline.size).toBeLessThanOrEqual(5.1);
+    expect(headline.lines.map(flat)).toEqual(["bax:", "abcdefghijklmnopqrst"]);
   });
 
   it("lays out nothing for empty text", () => {

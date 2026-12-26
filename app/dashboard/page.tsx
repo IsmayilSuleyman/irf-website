@@ -1578,7 +1578,19 @@ export default async function DashboardPage({
                 if (!canEditStrategy && !hasNews) return null;
                 return (
                   <MotionSection id="xeberler" delay={0.1} className="scroll-mt-24">
-                    <FundNewsCard news={fundNews} canPost={canEditStrategy} />
+                    <FundNewsCard
+                      news={fundNews}
+                      irf={{
+                        priceAzn: unitPriceLiveAzn,
+                        changePct: unitDayPctLive,
+                        live: {
+                          basePriceAzn: fund.unitPrice,
+                          prevCloseAzn: previousPricePoint?.price ?? null,
+                          totalUnits: fund.totalUnits,
+                        },
+                      }}
+                      canPost={canEditStrategy}
+                    />
                   </MotionSection>
                 );
               })()}

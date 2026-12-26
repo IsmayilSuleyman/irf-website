@@ -31,6 +31,7 @@ import type {
   AssetKey,
   Brand,
   MotifId,
+  NewsFact,
   PeriodId,
   PosterSpec,
   StudioData,
@@ -50,6 +51,9 @@ export type FieldDef = {
   key: string;
   label: string;
   multiline?: boolean;
+  /** Height of a multiline field, and how much text it takes. */
+  rows?: number;
+  maxLength?: number;
   hint?: string;
 };
 
@@ -59,6 +63,8 @@ export type VariantList = {
   /** Label of the chip row: "Seriya", "Dövr". */
   title: string;
   items: { id: string; label: string }[];
+  /** Too many or too long for chips: offered as a drop-down. */
+  dropdown?: boolean;
 };
 
 export type TemplateDef = {
@@ -71,6 +77,11 @@ export type TemplateDef = {
   slug: string;
   /** Fields beyond the common ones (eyebrow, headline, sub, cta, …). */
   fields: FieldDef[];
+  /** Takes the place of TOP_FIELDS where those labels don't fit. */
+  topFields?: FieldDef[];
+  /** Every variant is a text of its own (a news item), so what was typed
+   *  over one says nothing about the next. */
+  ownTexts?: boolean;
   /** false when the live data the template is built on is missing. */
   available(data: StudioData): boolean;
   /** Everything except the headline and sub, which come from ideas(). */
@@ -78,7 +89,9 @@ export type TemplateDef = {
   /** Slogans; the first is the default. */
   ideas(data: StudioData, brand: Brand, variant: string | null): Idea[];
   variants?(data: StudioData, brand: Brand): VariantList | null;
-  art(g: GEnv): void;
+  /** The picture half. Left out where the renderer lays out the whole page
+   *  itself (lib/studio/article.ts). */
+  art?(g: GEnv): void;
 };
 
 const FIGURE_FIELDS: FieldDef[] = [
@@ -103,7 +116,11 @@ export const BOTTOM_FIELDS: FieldDef[] = [
   { key: "cta", label: "Düymə" },
   { key: "url", label: "Sayt ünvanı" },
   { key: "legal", label: "Kiçik qeyd", multiline: true },
-  { key: "badge", label: "Nişan", hint: "Küncdəki möhür: YENİ, 0% … Boş qalsa görünmür." },
+  {
+    key: "badge",
+    label: "Nişan",
+    hint: "Küncdəki möhür: YENİ, 0% … «İRF» yazsan, payın canlı qiyməti çıxır. Boş qalsa görünmür.",
+  },
 ];
 
 const asOfNote = (data: StudioData): string =>
@@ -846,6 +863,68 @@ const asset: TemplateDef = {
   art: assetArt,
 };
 
+// ── Xəbər ────────────────────────────────────────────────────────────────
+// A post from «Fondumuz haqqında xəbərlər», as published: its own title,
+// text, picture and date. Drawn by lib/studio/article.ts.
+
+function pickNews(data: StudioData, variant: string | null): NewsFact | null {
+  return data.news.find((n) => n.id === variant) ?? data.news[0] ?? null;
+}
+
+const article: TemplateDef = {
+  id: "article",
+  label: "Xəbər",
+  blurb: "Fond xəbəri: şəkil, başlıq və mətn",
+  brands: ["irf", "bank"],
+  slug: "xeber",
+  ownTexts: true,
+  topFields: [
+    { key: "eyebrow", label: "Tarix sətri" },
+    {
+      key: "headline",
+      label: "Başlıq",
+      multiline: true,
+      hint: "*Ulduz* arasına aldığın söz vurğulanır. Enter — yeni sətir.",
+    },
+    { key: "sub", label: "Xəbərin mətni", multiline: true, rows: 7, maxLength: 8000 },
+  ],
+  fields: [
+    {
+      key: "ticker",
+      label: "Ticker",
+      hint: "Vergüllə ayır: İRF, NBIS, BTC-USD. Loqo, qiymət və günlük dəyişmə özü gəlir.",
+    },
+  ],
+  available: (data) => data.news.length > 0,
+  variants(data) {
+    if (data.news.length === 0) return null;
+    return {
+      title: "Xəbər",
+      dropdown: true,
+      items: data.news.map((n) => ({
+        id: n.id,
+        label: `${azDate(n.dateIso, true)} — ${n.title}`,
+      })),
+    };
+  },
+  defaults(data, _brand, variant): Record<string, string> {
+    const n = pickNews(data, variant);
+    return {
+      article: n?.id ?? "",
+      dateIso: n?.dateIso ?? "",
+      eyebrow: n ? `Xəbər · ${azDate(n.dateIso)}` : "Xəbər",
+      photo: n?.imageUrl ?? "",
+      focus: "",
+      ticker: n?.tickers ?? "",
+      cta: "",
+    };
+  },
+  ideas(data, _brand, variant) {
+    const n = pickNews(data, variant);
+    return [{ headline: n?.title ?? "Xəbərin başlığı", sub: n?.body ?? "" }];
+  },
+};
+
 // ── Registry ─────────────────────────────────────────────────────────────
 
 export const TEMPLATES: Record<TemplateId, TemplateDef> = {
@@ -860,12 +939,24 @@ export const TEMPLATES: Record<TemplateId, TemplateDef> = {
   manifest,
   reasons,
   news,
+  article,
   asset,
 };
 
 const ORDER: Record<Brand, TemplateId[]> = {
-  bank: ["deposit", "credit", "bond", "asset", "reward", "trust", "reasons", "news", "manifest"],
-  irf: ["growth", "share", "mix", "reward", "reasons", "news", "manifest"],
+  bank: [
+    "deposit",
+    "credit",
+    "bond",
+    "asset",
+    "reward",
+    "trust",
+    "reasons",
+    "news",
+    "article",
+    "manifest",
+  ],
+  irf: ["growth", "share", "mix", "article", "reward", "reasons", "news", "manifest"],
 };
 
 export const templatesFor = (brand: Brand): TemplateDef[] =>
@@ -893,6 +984,24 @@ export type Slot = {
 };
 
 export const EMPTY_SLOT: Slot = { variant: null, idea: 0, edits: {} };
+
+/**
+ * Another series, period, asset or news item in the same slot. Its own
+ * figures must show, so what was typed over them goes; a news item is a
+ * different text altogether, so there everything goes.
+ */
+export function switchVariant(tpl: TemplateDef, slot: Slot, id: string): Slot {
+  if (tpl.ownTexts) {
+    return id === slot.variant ? slot : { ...EMPTY_SLOT, variant: id };
+  }
+  const edits = { ...slot.edits };
+  for (const f of tpl.fields) delete edits[f.key];
+  return { ...slot, variant: id, edits };
+}
+
+/** Back to the untouched poster — of the same news item, where it is one. */
+export const resetSlot = (tpl: TemplateDef, slot: Slot): Slot =>
+  tpl.ownTexts ? { ...EMPTY_SLOT, variant: slot.variant } : EMPTY_SLOT;
 
 export type PosterLook = { style: StyleId; motif: MotifId };
 

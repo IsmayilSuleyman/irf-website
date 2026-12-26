@@ -1,6 +1,7 @@
 import type { Palette } from "@/lib/studio/palette";
 import {
   fitText,
+  glyphs,
   parseRich,
   type FitResult,
   type Word,
@@ -27,8 +28,8 @@ export const inset = (r: Rect, px: number, py = px): Rect => ({
   h: Math.max(0, r.h - 2 * py),
 });
 
-/** Glyph count (code points, so "₼" and "İ" are one each). */
-export const count = (s: string): number => Array.from(s).length;
+/** Glyph count, as a reader would count them (see glyphs). */
+export const count = (s: string): number => glyphs(s).length;
 
 // ── Fonts & measuring ────────────────────────────────────────────────────
 
@@ -104,7 +105,7 @@ export function drawRun(
     ctx.fillText(text, x, y);
     return width;
   }
-  const chars = Array.from(text);
+  const chars = glyphs(text);
   const offsets: number[] = [];
   let prefix = "";
   for (let i = 0; i < chars.length; i++) {
@@ -163,6 +164,7 @@ export type BlockLayout = {
   lineHeight: number;
   maxLines?: number;
   balance?: boolean;
+  splitWords?: boolean;
 };
 
 export function layoutRich(ctx: Ctx, text: string, o: BlockLayout): FitResult {
@@ -181,6 +183,7 @@ export function layoutRich(ctx: Ctx, text: string, o: BlockLayout): FitResult {
       lineHeight: o.lineHeight,
       maxLines: o.maxLines,
       balance: o.balance,
+      splitWords: o.splitWords,
     },
     wordEm,
     em(ctx, " ", o.weight) + o.track,
@@ -480,10 +483,11 @@ export type Wordmark = {
 };
 export type Assets = Record<Brand, Wordmark>;
 
-function loadImage(src: string): Promise<HTMLImageElement> {
+function loadImage(src: string, crossOrigin = false): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.decoding = "async";
+    if (crossOrigin) img.crossOrigin = "anonymous";
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error(`image failed: ${src}`));
     img.src = src;
@@ -559,6 +563,129 @@ export function drawLockup(
     wm.h * k,
   );
   return (wm.dx + wm.w) * k;
+}
+
+// ── News pictures and ticker logos ───────────────────────────────────────
+// Pictures come from the public `news` bucket on another origin. They are
+// requested with CORS, so a host that refuses it fails to load instead of
+// tainting the canvas (a tainted canvas can't be exported at all). Logos
+// arrive as data URLs (lib/studio/tickers.ts) and load the same way.
+
+export type Photo = { image: HTMLCanvasElement; w: number; h: number };
+export type PhotoState = Photo | "loading" | "failed";
+
+// A 2752px original has no more to give than this: the largest picture area
+// of any size is ~1150×1080. Kept small, and only about three at a time,
+// because iOS counts every canvas against one fixed memory budget.
+const PHOTO_SHORT_SIDE = 1200;
+const PHOTO_LONG_SIDE = 2400;
+const PIXELS_KEPT = 8_000_000;
+const photos = new Map<string, PhotoState>();
+
+/** What is known about a picture right now; null when there is none. */
+export const photoOf = (url: string | undefined): PhotoState | null =>
+  url ? (photos.get(url) ?? null) : null;
+
+async function fetchPhoto(url: string): Promise<void> {
+  try {
+    const img = await loadImage(url, true);
+    const short = Math.min(img.naturalWidth, img.naturalHeight);
+    const long = Math.max(img.naturalWidth, img.naturalHeight);
+    if (!(short > 0)) throw new Error("the picture has no size");
+    const k = Math.min(1, PHOTO_SHORT_SIDE / short, PHOTO_LONG_SIDE / long);
+    const image = document.createElement("canvas");
+    image.width = Math.max(1, Math.round(img.naturalWidth * k));
+    image.height = Math.max(1, Math.round(img.naturalHeight * k));
+    const cx = image.getContext("2d");
+    if (!cx) throw new Error("no canvas");
+    cx.imageSmoothingQuality = "high";
+    cx.drawImage(img, 0, 0, image.width, image.height);
+    photos.set(url, { image, w: image.width, h: image.height });
+  } catch (err) {
+    console.error("[studio] picture failed:", err);
+    photos.set(url, "failed");
+  }
+  const pixels = (s: PhotoState) => (typeof s === "object" ? s.w * s.h : 0);
+  let kept = 0;
+  for (const state of photos.values()) kept += pixels(state);
+  for (const [old, state] of photos) {
+    if (kept <= PIXELS_KEPT) break;
+    if (old === url || typeof state !== "object") continue;
+    kept -= pixels(state);
+    state.image.width = 0; // frees it on iOS at once
+    photos.delete(old);
+  }
+}
+
+const photoJobs = new Map<string, Promise<void>>();
+
+/**
+ * Browser only. Settles once the picture is there or has failed; never
+ * rejects. Fetched once however many ask; a failed one is tried again.
+ */
+export function loadPhoto(url: string): Promise<void> {
+  const running = photoJobs.get(url);
+  if (running) return running;
+  const known = photos.get(url);
+  photos.delete(url); // re-added at the end of the map: last = used last
+  if (known && typeof known === "object") {
+    photos.set(url, known);
+    return Promise.resolve();
+  }
+  photos.set(url, "loading");
+  const job = fetchPhoto(url).finally(() => photoJobs.delete(url));
+  photoJobs.set(url, job);
+  return job;
+}
+
+/** Opacity along one axis: [position 0–1, alpha] stops. */
+export type Fade = [number, number][];
+
+/** From opaque at `from` to nothing at `to` (either way round), eased. */
+export function easeFade(from: number, to: number): Fade {
+  const STEPS = 8;
+  const stops: Fade = [];
+  for (let i = 0; i <= STEPS; i++) {
+    const t = i / STEPS;
+    stops.push([clamp(from + (to - from) * t, 0, 1), 1 - t * t * (3 - 2 * t)]);
+  }
+  return from <= to ? stops : stops.reverse();
+}
+
+let veil: HTMLCanvasElement | null = null;
+
+/**
+ * Draws the `crop` of a picture into `frame`, melting into whatever is
+ * already painted underneath. The masking happens on one shared off-screen
+ * canvas: cutting the picture on the poster itself would cut the poster.
+ */
+export function drawFaded(
+  ctx: Ctx,
+  photo: Photo,
+  crop: Rect,
+  frame: Rect,
+  fades: { x?: Fade; y?: Fade },
+): void {
+  const k = scaleOf(ctx);
+  const w = Math.max(1, Math.round(frame.w * k));
+  const h = Math.max(1, Math.round(frame.h * k));
+  const c = (veil ??= document.createElement("canvas"));
+  c.width = w; // also clears it and resets its state
+  c.height = h;
+  const v = c.getContext("2d");
+  if (!v) return;
+  v.imageSmoothingQuality = "high";
+  v.drawImage(photo.image, crop.x, crop.y, crop.w, crop.h, 0, 0, w, h);
+  v.globalCompositeOperation = "destination-in";
+  const mask = (stops: Fade, x1: number, y1: number) => {
+    const g = v.createLinearGradient(0, 0, x1, y1);
+    for (const [at, alpha] of stops) g.addColorStop(at, `rgba(0,0,0,${alpha.toFixed(3)})`);
+    v.fillStyle = g;
+    v.fillRect(0, 0, w, h);
+  };
+  if (fades.y) mask(fades.y, 0, h);
+  if (fades.x) mask(fades.x, w, 0);
+  ctx.drawImage(c, 0, 0, w, h, frame.x, frame.y, frame.w, frame.h);
 }
 
 // ── Small parts ──────────────────────────────────────────────────────────

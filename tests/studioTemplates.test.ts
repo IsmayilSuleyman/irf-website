@@ -6,6 +6,8 @@ import {
   TEMPLATES,
   buildSpec,
   firstTemplate,
+  resetSlot,
+  switchVariant,
   templatesFor,
 } from "@/lib/studio/templates";
 import type { AssetFact, NavDot, StudioData, TemplateId } from "@/lib/studio/types";
@@ -62,6 +64,25 @@ const DATA: StudioData = {
     asset("gold", "Qızıl", "GLDM", GOLD_NAV, 60),
     asset("btc", "Bitcoin", "IBIT", [{ d: "2025-11-28", p: 50 }, { d: "2026-12-01", p: 40 }], 40),
   ],
+  news: [
+    {
+      id: "n2",
+      title: "Yeni sınaq xəbəri",
+      body: "Birinci sətir.\n\nİkinci sətir.",
+      imageUrl: "https://example.test/sekil.jpg",
+      dateIso: "2026-12-01",
+      tickers: "BTC-USD, İRF",
+    },
+    {
+      id: "n1",
+      title: "Köhnə sınaq xəbəri",
+      body: "Köhnə mətn.",
+      imageUrl: null,
+      dateIso: "2026-10-05",
+      tickers: "",
+    },
+  ],
+  tickers: {},
 };
 
 // The live data with everything optional missing: the Sheet is down, no
@@ -72,6 +93,7 @@ const BARE: StudioData = {
   fund: null,
   liquidityPct: null,
   assets: [],
+  news: [],
 };
 
 const values = (template: TemplateId, data = DATA, brand: "irf" | "bank" = "bank") =>
@@ -283,5 +305,68 @@ describe("Aktivlər posters", () => {
 
   it("is switched off when no prices came back", () => {
     expect(TEMPLATES.asset.available(BARE)).toBe(false);
+  });
+});
+
+describe("Xəbər posters", () => {
+  const at = (variant: string | null, edits: Record<string, string> = {}) =>
+    buildSpec(DATA, "irf", "article", LOOK, { ...EMPTY_SLOT, variant, edits }).values;
+
+  it("shows the post as published, the newest one first", () => {
+    const v = at(null);
+    expect(v.article).toBe("n2");
+    expect(v.headline).toBe("Yeni sınaq xəbəri");
+    expect(v.sub).toBe("Birinci sətir.\n\nİkinci sətir.");
+    expect(v.photo).toBe("https://example.test/sekil.jpg");
+    expect(v.eyebrow).toBe("Xəbər · 1 dekabr 2026");
+    expect(v.ticker).toBe("BTC-USD, İRF");
+    // A news item sells nothing: no button unless he types one.
+    expect(v.cta).toBe("");
+  });
+
+  it("opens the chosen post, and the newest when that one is gone", () => {
+    expect(at("n1").headline).toBe("Köhnə sınaq xəbəri");
+    expect(at("n1").photo).toBe("");
+    expect(at("silinib").article).toBe("n2");
+  });
+
+  it("lists every post with its date", () => {
+    const list = TEMPLATES.article.variants?.(DATA, "irf");
+    expect(list?.dropdown).toBe(true);
+    expect(list?.items).toEqual([
+      { id: "n2", label: "1 dek 2026 — Yeni sınaq xəbəri" },
+      { id: "n1", label: "5 okt 2026 — Köhnə sınaq xəbəri" },
+    ]);
+  });
+
+  it("is switched off without news", () => {
+    expect(TEMPLATES.article.available(BARE)).toBe(false);
+  });
+
+  it("never carries what was typed over one post to another", () => {
+    const typed = { variant: "n2", idea: 0, edits: { headline: "Qısa", sub: "Mətn", cta: "Bax" } };
+    expect(switchVariant(TEMPLATES.article, typed, "n1")).toEqual({
+      variant: "n1",
+      idea: 0,
+      edits: {},
+    });
+    expect(switchVariant(TEMPLATES.article, typed, "n2")).toBe(typed);
+  });
+
+  it("resets to the same post, not to the newest", () => {
+    const typed = { variant: "n1", idea: 0, edits: { headline: "Qısa" } };
+    expect(resetSlot(TEMPLATES.article, typed)).toEqual({ variant: "n1", idea: 0, edits: {} });
+  });
+});
+
+describe("switching a variant elsewhere", () => {
+  it("drops the typed figures and keeps the typed slogan", () => {
+    const typed = { variant: "A1", idea: 2, edits: { headline: "Şüarım", rate: "illik 99%" } };
+    expect(switchVariant(TEMPLATES.bond, typed, "B2")).toEqual({
+      variant: "B2",
+      idea: 2,
+      edits: { headline: "Şüarım" },
+    });
+    expect(resetSlot(TEMPLATES.bond, typed)).toEqual(EMPTY_SLOT);
   });
 });

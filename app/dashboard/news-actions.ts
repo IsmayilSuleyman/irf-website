@@ -7,20 +7,24 @@ import {
 } from "@/lib/supabase/server";
 import { isOwnerEmail } from "@/lib/fundSettings";
 import { isNewsEditable } from "@/lib/fundNews";
+import { TICKER_FIELD_MAX, parseTickers } from "@/lib/newsTickers";
 
 // Fondumuz haqqında xəbərlər: İsmayıl posts, edits (for a week after
 // publishing) and removes items. RLS (is_fund_admin) enforces the write
 // gate; the owner-email check here just fails fast with a readable message.
 
-/** Yahoo-style symbols only: SPY, BTC-USD, ^GSPC, GC=F... */
-function cleanTicker(raw: string | null | undefined): string | null {
-  return (
-    raw
-      ?.trim()
-      .toUpperCase()
-      .replace(/[^A-Z0-9^.=\-]/g, "")
-      .slice(0, 12) || null
-  );
+/** The ticker field as stored: Yahoo-style symbols (SPY, BTC-USD, GC=F) and
+ *  İRF, joined by commas. Too many are refused, not cut: half a symbol shows
+ *  no price and says nothing about why. */
+function cleanTicker(
+  raw: string | null | undefined,
+): { ticker: string | null } | { error: string } {
+  const ticker = parseTickers(raw).join(",");
+  return ticker.length > TICKER_FIELD_MAX
+    ? {
+        error: `Ticker sahəsinə vergüllə birlikdə ən çox ${TICKER_FIELD_MAX} simvol sığır.`,
+      }
+    : { ticker: ticker || null };
 }
 
 export async function postFundNews(input: {
@@ -39,7 +43,8 @@ export async function postFundNews(input: {
     return { ok: false, error: "Başlıq və mətn boş ola bilməz." };
   }
   const imageUrl = input.imageUrl?.trim() || null;
-  const ticker = cleanTicker(input.ticker);
+  const pinned = cleanTicker(input.ticker);
+  if ("error" in pinned) return { ok: false, error: pinned.error };
 
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
@@ -49,7 +54,7 @@ export async function postFundNews(input: {
     title,
     body,
     image_url: imageUrl,
-    ticker,
+    ticker: pinned.ticker,
     created_by: user.id,
   });
   if (error) {
@@ -81,6 +86,8 @@ export async function updateFundNews(
   if (!title || !body) {
     return { ok: false, error: "Başlıq və mətn boş ola bilməz." };
   }
+  const pinned = cleanTicker(input.ticker);
+  if ("error" in pinned) return { ok: false, error: pinned.error };
 
   const supabase = await createSupabaseServerClient();
   if (!supabase) {
@@ -102,7 +109,7 @@ export async function updateFundNews(
   const patch: Record<string, string | null> = {
     title,
     body,
-    ticker: cleanTicker(input.ticker),
+    ticker: pinned.ticker,
   };
   if (input.imageUrl !== undefined) {
     patch.image_url = input.imageUrl?.trim() || null;
