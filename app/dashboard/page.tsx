@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cookies } from "next/headers";
 import { Suspense, type ReactNode } from "react";
 import {
@@ -1542,6 +1543,19 @@ export default async function DashboardPage({
                   />
                 </MotionSection>
               )}
+
+              {/* Every deal behind the figures above, sold ones included. */}
+              <MotionSection delay={0.09}>
+                <Link
+                  href="/bank/history"
+                  className="glass flex min-h-[56px] items-center justify-between gap-3 px-4 py-3 transition hover:border-brand-green/40 sm:px-6"
+                >
+                  <span className="card-label">Əməliyyatlarım</span>
+                  <span className="text-right text-[12px] text-black/55 dark:text-white/60">
+                    bütün alış və satışlar <span aria-hidden>→</span>
+                  </span>
+                </Link>
+              </MotionSection>
 
               {/* Debt panel — admin only; hide-able; last on phones. */}
               {isAdmin && debts.length > 0 && (

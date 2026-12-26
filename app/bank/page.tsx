@@ -206,6 +206,17 @@ function QuickActions({
         </svg>
       ),
     },
+    {
+      href: "/bank/history",
+      label: "Əməliyyatlarım",
+      desc: "Bütün alış, satış və ödənişlərim",
+      icon: (
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5" />
+          <path d="M3.5 4v4.5H8M12 7.5V12l3 2" />
+        </svg>
+      ),
+    },
     // The vault: gold/silver/BTC/S&P bought through İsmayıl — stored at the
     // bank but never part of the deposit balance.
     ...(hasAssets
