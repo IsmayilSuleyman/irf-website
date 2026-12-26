@@ -48,6 +48,22 @@ const norm = (s: string) =>
 export const isSameHolder = (a: string | null | undefined, b: string | null | undefined) =>
   !!a && !!b && norm(a) === norm(b);
 
+/** A filled rate or müddət in the Sheet row: a term deposit with its own
+ *  contract. Empty (or 0) means the on-demand deposit. */
+export const isTermDeposit = (d: Pick<BankAccount, "termMonths" | "annualRatePct">) =>
+  (d.termMonths != null && d.termMonths > 0) ||
+  (d.annualRatePct != null && d.annualRatePct > 0);
+
+/**
+ * Which deposits earn the standing daily interest: on-demand ones, except
+ * the owner's. The bank would only be paying its own owner, so that
+ * deposit is interest-free whether founder mode is on or off.
+ */
+export const earnsDailyInterest = (
+  d: Pick<BankAccount, "name" | "termMonths" | "annualRatePct">,
+  ownerName: string,
+) => !isTermDeposit(d) && !isSameHolder(d.name, ownerName);
+
 /**
  * Strip the founder's deposit (and any term cells) off his Sheet row so
  * computeBankWide neither counts it as a deposit nor promises it a bonus.
@@ -219,10 +235,7 @@ export function computeFounderView(input: {
   // own monthly accrual; coupons average to annual/12 per series.
   let monthlyDailyDepositInterestAzn = 0;
   for (const d of a.depositors) {
-    const isTerm =
-      (d.termMonths != null && d.termMonths > 0) ||
-      (d.annualRatePct != null && d.annualRatePct > 0);
-    if (!isTerm) monthlyDailyDepositInterestAzn += d.depositedAzn * DAILY_MONTHLY_RATE;
+    if (earnsDailyInterest(d, p.name)) monthlyDailyDepositInterestAzn += d.depositedAzn * DAILY_MONTHLY_RATE;
   }
   const monthlyTermInterestAzn = a.totalMonthlyInterestAzn;
   const monthlyCouponAzn = input.outsiderBonds.reduce(

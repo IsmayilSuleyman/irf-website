@@ -31,7 +31,7 @@ import {
 import { loadBankWideData } from "@/lib/bankWideData";
 import { getFounderMode } from "@/lib/founderMode";
 import { isOwnerEmail } from "@/lib/fundSettings";
-import { isSameHolder } from "@/lib/bankFounder";
+import { earnsDailyInterest, isSameHolder } from "@/lib/bankFounder";
 import { FUND_PRINCIPAL_NAME } from "@/lib/holdings";
 import { FounderHero } from "@/components/FounderHero";
 import { FounderModeCard } from "@/components/FounderModeCard";
@@ -545,20 +545,14 @@ export default async function BankPage({
   // founder, and the founder hero replaces the balance hero below.
   const isFounderHere =
     founderMode && isAdmin && account != null && isSameHolder(account.name, FUND_PRINCIPAL_NAME);
-  // The Sheet row differentiates the two deposit products: filled term
-  // cells (rate / müddət) mean a TERM deposit governed by its own contract
-  // — no daily accrual; empty ones mean the on-demand deposit earning the
-  // standing daily 10% effective annual.
-  const hasTermProduct =
-    account != null &&
-    ((account.termMonths != null && account.termMonths > 0) ||
-      (account.annualRatePct != null && account.annualRatePct > 0));
+  // The owner's own deposit is interest-free, founder mode or not.
+  const isOwner = account != null && isSameHolder(account.name, FUND_PRINCIPAL_NAME);
 
   // The second (and last) round — everything that needed the account row
   // or the founder answer, joined by the strands started before the main
   // pass: the günlük faiz accrual (lazy — the RPC back-fills any missed
-  // Baku days on this very render, so "everyday" needs no cron; term-deposit
-  // accounts only READ leftover unsettled interest, never accrue), the
+  // Baku days on this very render, so "everyday" needs no cron; term deposits
+  // and the owner's only READ leftover unsettled interest, never accrue), the
   // founder hero's bank-wide data, the live fund delta, the admin-only
   // reads and the shared credit-offer inputs. Everything degrades to "no
   // card" when the migrations aren't applied yet.
@@ -577,14 +571,14 @@ export default async function BankPage({
     [sharedAccounts, sharedBondFundingAzn, sharedTerms],
   ] = await Promise.all([
     supabase && account
-      ? hasTermProduct || isFounderHere
-        ? getBankInterestState(supabase, user.id)
-        : accrueAndGetBankInterest(
+      ? earnsDailyInterest(account, FUND_PRINCIPAL_NAME)
+        ? accrueAndGetBankInterest(
             supabase,
             user.id,
             account.name,
             account.depositedAzn,
           )
+        : getBankInterestState(supabase, user.id)
       : Promise.resolve(null as BankInterestState | null),
     // The founder's own hero needs the whole bank through the split — the
     // same loader the bank-wide view runs.
@@ -833,6 +827,7 @@ export default async function BankPage({
               rewardAzn={rewardAzn}
               interestAzn={interestAzn}
               interestTodayAzn={interestTodayAzn}
+              interestFree={isOwner}
               termMonths={account.termMonths}
               annualRatePct={account.annualRatePct}
               maturityBonusAzn={account.maturityBonusAzn}
