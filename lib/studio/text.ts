@@ -4,6 +4,7 @@
 //
 // Markup: *ulduz* arasındakı söz vurğulanır — a pair of asterisks marks the
 // words the poster paints in the accent colour. Enter is a hard line break.
+// An asterisk with a space on both sides is a list bullet, not markup.
 
 export type Seg = { text: string; accent: boolean };
 /** Segments glued without a space: "*işləsin*," is ONE word of two segments. */
@@ -11,8 +12,27 @@ export type Word = Seg[];
 /** One hard-broken paragraph. */
 export type Para = Word[];
 
+// Emoji put together from several code points (flags, skin tones, joined
+// families) and letters with a combining mark must stay in one piece.
+const COMPOUND = /[\u0300-\u036f\u200d\ufe0f\u20e3]|\ud83c[\udde6-\uddff\udffb-\udfff]/;
+const segmenter =
+  typeof Intl !== "undefined" && "Segmenter" in Intl
+    ? new Intl.Segmenter("az", { granularity: "grapheme" })
+    : null;
+
+/** The characters a reader would count: "₼", "İ" and "🇦🇿" are one each. */
+export const glyphs = (s: string): string[] =>
+  segmenter && COMPOUND.test(s)
+    ? Array.from(segmenter.segment(s), (g) => g.segment)
+    : Array.from(s);
+
+/** Stands in for a bullet asterisk while the markup is parsed. */
+const BULLET = "\ue000";
+
 export function parseRich(input: string): Para[] {
-  const src = input.replace(/\r/g, "");
+  const src = input
+    .replace(/\r/g, "")
+    .replace(/(^|[ \t\n])\*(?=[ \t\n])/g, `$1${BULLET}`);
   // A lone asterisk is markup still being typed: with an odd count the last
   // one toggles nothing, so the rest of the headline doesn't flash accent
   // while the closing star is still on its way.
@@ -27,7 +47,7 @@ export function parseRich(input: string): Para[] {
     let buf = "";
     const flushSeg = () => {
       if (buf) {
-        word.push({ text: buf, accent });
+        word.push({ text: buf.replaceAll(BULLET, "*"), accent });
         buf = "";
       }
     };
@@ -123,6 +143,38 @@ export function balancePara(
   return wrapPara(words, hi, wordW, spaceW);
 }
 
+/**
+ * Cuts every word wider than the measure into pieces that fit it — a web
+ * address or a run-on string, which no line break can help.
+ */
+export function splitLongWords(words: Word[], maxW: number, wordW: WordMeasure): Word[] {
+  const out: Word[] = [];
+  for (const word of words) {
+    if (wordW(word) <= maxW + 1e-6) {
+      out.push(word);
+      continue;
+    }
+    let piece: Word = [];
+    for (const seg of word) {
+      for (const ch of glyphs(seg.text)) {
+        const last = piece[piece.length - 1];
+        const longer: Word =
+          last && last.accent === seg.accent
+            ? [...piece.slice(0, -1), { ...last, text: last.text + ch }]
+            : [...piece, { text: ch, accent: seg.accent }];
+        if (piece.length > 0 && wordW(longer) > maxW) {
+          out.push(piece);
+          piece = [{ text: ch, accent: seg.accent }];
+        } else {
+          piece = longer;
+        }
+      }
+    }
+    if (piece.length > 0) out.push(piece);
+  }
+  return out;
+}
+
 export type FitOptions = {
   maxW: number;
   maxH: number;
@@ -132,6 +184,9 @@ export type FitOptions = {
   lineHeight: number;
   maxLines?: number;
   balance?: boolean;
+  /** Running text: a word wider than the line (a web address) is split at
+   *  any size. Otherwise the text shrinks for it and splits it last. */
+  splitWords?: boolean;
 };
 
 export type FitResult = {
@@ -147,8 +202,8 @@ export type FitResult = {
 
 /**
  * The largest size in [minSize, maxSize] at which the text fits the box.
- * Below minSize nothing shrinks further: the overflow is cut and the last
- * surviving line ends in an ellipsis.
+ * Below minSize nothing shrinks further: a word still too wide is split,
+ * the overflow is cut and the last surviving line ends in an ellipsis.
  */
 export function fitText(
   paras: Para[],
@@ -156,12 +211,13 @@ export function fitText(
   wordEm: WordMeasure,
   spaceEm: number,
 ): FitResult {
-  const layout = (size: number) => {
+  const layout = (size: number, split = o.splitWords ?? false) => {
     const maxEm = o.maxW / size;
     const lines: Word[][] = [];
     let widest = 0;
     for (const para of paras) {
-      const wrapped = (o.balance ? balancePara : wrapPara)(para, maxEm, wordEm, spaceEm);
+      const words = split ? splitLongWords(para, maxEm, wordEm) : para;
+      const wrapped = (o.balance ? balancePara : wrapPara)(words, maxEm, wordEm, spaceEm);
       for (const line of wrapped) {
         lines.push(line);
         widest = Math.max(widest, lineWidth(line, wordEm, spaceEm));
@@ -177,7 +233,8 @@ export function fitText(
   const minSize = Math.min(o.minSize, o.maxSize);
   let size = o.maxSize;
   for (;;) {
-    const { lines, width } = layout(size);
+    let { lines, width } = layout(size);
+    if (size <= minSize && width > o.maxW + 0.5) ({ lines, width } = layout(size, true));
     const height = lines.length * o.lineHeight * size;
     const fits =
       width <= o.maxW + 0.5 &&
@@ -190,14 +247,23 @@ export function fitText(
       const kept = lines.slice(0, keep);
       const clipped = keep < lines.length;
       if (clipped) {
-        const last = kept[keep - 1];
-        const lastWord = last[last.length - 1];
-        if (lastWord && lastWord.length > 0) {
+        // A cut that falls on a paragraph break leaves blank lines behind.
+        while (kept.length > 1 && kept[kept.length - 1].length === 0) kept.pop();
+        let words = kept[kept.length - 1];
+        for (;;) {
+          const lastWord = words[words.length - 1];
+          if (!lastWord || lastWord.length === 0) break;
           const tail = lastWord[lastWord.length - 1];
-          kept[keep - 1] = [
-            ...last.slice(0, -1),
+          const ended: Word[] = [
+            ...words.slice(0, -1),
             [...lastWord.slice(0, -1), { ...tail, text: `${tail.text}…` }],
           ];
+          // The dots need room too: words go until the line fits with them.
+          if (words.length === 1 || lineWidth(ended, wordEm, spaceEm) * size <= o.maxW + 0.5) {
+            kept[kept.length - 1] = ended;
+            break;
+          }
+          words = words.slice(0, -1);
         }
       }
       return {

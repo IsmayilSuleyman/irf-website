@@ -1,40 +1,112 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import {
   deleteFundNews,
   postFundNews,
   updateFundNews,
 } from "@/app/dashboard/news-actions";
+import { useLiveUnitPrice, type UnitPriceQuote } from "@/components/LivePricing";
+import { TickerLogo } from "@/components/TickerLogo";
 import type { FundNews, FundNewsItem } from "@/lib/fundNews";
+import {
+  FUND_TICKER,
+  parseTickers,
+  tickerField,
+  tickerMove,
+  tickerName,
+  tickerPrice,
+  type NewsTicker,
+} from "@/lib/newsTickers";
 
 // Fondumuz haqqında xəbərlər: dated posts from İsmayıl, each rendered as a
 // green fund-styled banner (the credit-offer banner's composition, in the
 // fund's colors). Fresh items — the last month — show in full; older ones
 // live in the collapsible archive below. İsmayıl gets a compose form with
-// an optional picture (uploaded to the public `news` bucket), and can
-// rewrite a post in place for 7 days after publishing it.
+// an optional picture (uploaded to the public `news` bucket), can rewrite a
+// post in place for 7 days after publishing it, and can turn any post into
+// a picture to share (the studio's Xəbər poster).
 
-const fmtPct = (p: number) =>
-  `${p >= 0 ? "+" : "−"}${(Math.abs(p) * 100).toFixed(2).replace(".", ",")}%`;
-
-/** The pinned ticker's live day change — ▲/▼ carries the polarity so it
- *  stays readable on either plate. */
-function TickerChip({ item }: { item: FundNewsItem }) {
-  if (!item.ticker || item.tickerDayPct == null) return null;
-  const up = item.tickerDayPct >= 0;
+/**
+ * The pinned tickers with their logos, live prices and day changes — ▲/▼
+ * carries the polarity so it stays readable on either plate. İRF moves with
+ * the page's own live price, so it always agrees with the ticker strip. A
+ * ticker without a price is left out.
+ */
+function TickerChips({
+  tickers,
+  irf,
+}: {
+  tickers: NewsTicker[];
+  irf: UnitPriceQuote | null;
+}) {
+  const unit = useLiveUnitPrice(irf);
+  const priced = tickers
+    .map((t) =>
+      t.symbol === FUND_TICKER
+        ? { ...t, price: unit?.priceAzn ?? null, dayPct: unit?.changePct ?? null }
+        : t,
+    )
+    .filter((t) => t.price != null);
+  if (priced.length === 0) return null;
   return (
-    <span className="num inline-flex items-center gap-1.5 rounded-lg bg-black/[0.05] px-2 py-1 text-[11px] font-semibold dark:bg-white/15">
-      {item.ticker}
-      {item.tickerPriceUsd != null ? (
-        <span className="text-black/55 dark:text-white/75">
-          {item.tickerPriceUsd.toFixed(2).replace(".", ",")}$
+    // w-max: a row too wide for the space beside the picture goes below it
+    // whole, instead of breaking the chips apart (phones).
+    <div className="mt-2 flex w-max max-w-full flex-wrap gap-1.5">
+      {priced.map((t) => (
+        <span
+          key={t.symbol}
+          className="num inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-black/[0.05] px-2 py-1 text-[11px] font-semibold dark:bg-white/15"
+        >
+          <TickerLogo symbol={t.symbol} />
+          {tickerName(t.symbol)}
+          <span className="text-black/55 dark:text-white/75">{tickerPrice(t)}</span>
+          {t.dayPct != null ? (
+            <span
+              className={
+                t.dayPct >= 0
+                  ? "text-emerald-700 dark:text-emerald-100"
+                  : "text-rose-600 dark:text-rose-200"
+              }
+            >
+              {tickerMove(t)}
+            </span>
+          ) : null}
         </span>
-      ) : null}
-      <span className={up ? "text-emerald-700 dark:text-emerald-100" : "text-rose-600 dark:text-rose-200"}>
-        {up ? "▲" : "▼"} {fmtPct(item.tickerDayPct)}
-      </span>
-    </span>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * Opens the item as a poster in the studio, ready to share as a picture.
+ * Not prefetched: the studio is a heavy page, and there is one of these on
+ * every item.
+ */
+function ShareLink({ id }: { id: string }) {
+  return (
+    <Link
+      href={`/studio?xeber=${encodeURIComponent(id)}`}
+      prefetch={false}
+      className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-brand-green-deep transition-colors hover:text-brand-green dark:text-emerald-400 dark:hover:text-emerald-300"
+    >
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden
+      >
+        <path d="M12 15V3m0 0L8 7m4-4 4 4" />
+        <path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+      </svg>
+      Paylaş
+    </Link>
   );
 }
 
@@ -87,7 +159,7 @@ function NewsForm({
 }) {
   const [title, setTitle] = useState(initial?.title ?? "");
   const [body, setBody] = useState(initial?.body ?? "");
-  const [ticker, setTicker] = useState(initial?.ticker ?? "");
+  const [ticker, setTicker] = useState(tickerField(parseTickers(initial?.ticker)));
   const [removeImage, setRemoveImage] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [uploadPct, setUploadPct] = useState<string | null>(null);
@@ -139,8 +211,8 @@ function NewsForm({
       <input
         value={ticker}
         onChange={(e) => setTicker(e.target.value)}
-        maxLength={12}
-        placeholder="Ticker (istəyə bağlı — məs. SPY, BTC-USD, GC=F)"
+        maxLength={24}
+        placeholder="Ticker (istəyə bağlı — məs. İRF, SPY, BTC-USD)"
         disabled={pending}
         className={`${fieldClass} num uppercase`}
       />
@@ -196,11 +268,13 @@ function NewsForm({
 
 function NewsBanner({
   item,
+  irf,
   canPost,
   onDelete,
   deleting,
 }: {
   item: FundNewsItem;
+  irf: UnitPriceQuote | null;
   canPost: boolean;
   onDelete: (id: string) => void;
   deleting: boolean;
@@ -273,14 +347,15 @@ function NewsBanner({
             <h3 className="mt-2 text-[clamp(1.15rem,2.6vw,1.45rem)] font-black tracking-[-0.03em]">
               {item.title}
             </h3>
-            {item.ticker && item.tickerDayPct != null ? (
-              <div className="mt-2">
-                <TickerChip item={item} />
-              </div>
-            ) : null}
+            <TickerChips tickers={item.tickers} irf={irf} />
             <p className="mt-2.5 whitespace-pre-line text-[13px] leading-6 text-black/70 dark:text-white/85">
               {item.body}
             </p>
+            {canPost ? (
+              <div className="mt-3">
+                <ShareLink id={item.id} />
+              </div>
+            ) : null}
           </div>
         )}
       </div>
@@ -290,9 +365,12 @@ function NewsBanner({
 
 export function FundNewsCard({
   news,
+  irf,
   canPost,
 }: {
   news: FundNews;
+  /** The live unit price, for items that pin the fund's own share. */
+  irf: UnitPriceQuote | null;
   canPost: boolean;
 }) {
   const [composing, setComposing] = useState(false);
@@ -351,6 +429,7 @@ export function FundNewsCard({
             <NewsBanner
               key={item.id}
               item={item}
+              irf={irf}
               canPost={canPost}
               onDelete={onDelete}
               deleting={deletingId === item.id}
@@ -404,14 +483,17 @@ export function FundNewsCard({
                   </p>
                 </div>
                 {canPost ? (
-                  <button
-                    type="button"
-                    onClick={() => onDelete(item.id)}
-                    disabled={deletingId === item.id}
-                    className="mt-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-red/70 transition hover:text-brand-red disabled:opacity-50 dark:text-red-400/70 dark:hover:text-red-400"
-                  >
-                    Sil
-                  </button>
+                  <div className="mt-2 flex items-center justify-between gap-4">
+                    <ShareLink id={item.id} />
+                    <button
+                      type="button"
+                      onClick={() => onDelete(item.id)}
+                      disabled={deletingId === item.id}
+                      className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-red/70 transition hover:text-brand-red disabled:opacity-50 dark:text-red-400/70 dark:hover:text-red-400"
+                    >
+                      Sil
+                    </button>
+                  </div>
                 ) : null}
               </details>
             ))}

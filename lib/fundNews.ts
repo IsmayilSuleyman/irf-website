@@ -1,4 +1,10 @@
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  FUND_TICKER,
+  parseTickers,
+  quotedTicker,
+  type NewsTicker,
+} from "@/lib/newsTickers";
 import { getAssetQuotes } from "@/lib/personalAssets";
 
 // Fondumuz haqqında xəbərlər: dated posts by İsmayıl (title, body, optional
@@ -14,10 +20,11 @@ export type FundNewsItem = {
   createdAt: string;
   /** Pre-formatted Baku date ("16 avqust 2026") — hydration-safe. */
   dateLabel: string;
-  /** Optional pinned market ticker with its live daily change. */
+  /** The pinned tickers as stored ("BTC-USD,IRF"), for the edit form. */
   ticker: string | null;
-  tickerPriceUsd: number | null;
-  tickerDayPct: number | null;
+  /** The same, each with its live quote. The fund's own share comes without
+   *  one: whoever shows the item knows the live unit price. */
+  tickers: NewsTicker[];
   /** Still inside the post-publication edit window (decided server-side so
    *  the boundary can't flip between SSR and hydration). */
   editable: boolean;
@@ -67,17 +74,11 @@ export async function getFundNews(): Promise<FundNews> {
   const cutoff = now - FRESH_WINDOW_MS;
   // Pinned tickers get their live daily change in one quote round; a quote
   // outage just leaves the chips off.
-  const tickers = [
-    ...new Set(
-      (data ?? [])
-        .map((r) => (r.ticker ? String(r.ticker).toUpperCase() : null))
-        .filter((t): t is string => t != null),
-    ),
-  ];
-  const quotes = tickers.length > 0 ? await getAssetQuotes(tickers) : {};
+  const listed = (data ?? [])
+    .flatMap((r) => parseTickers(r.ticker))
+    .filter((s) => s !== FUND_TICKER);
+  const quotes = listed.length > 0 ? await getAssetQuotes(listed) : {};
   const items: FundNewsItem[] = (data ?? []).map((r) => {
-    const ticker = r.ticker ? String(r.ticker).toUpperCase() : null;
-    const q = ticker ? quotes[ticker] : undefined;
     return {
       id: String(r.id),
       title: String(r.title),
@@ -85,15 +86,12 @@ export async function getFundNews(): Promise<FundNews> {
       imageUrl: r.image_url ? String(r.image_url) : null,
       createdAt: String(r.created_at),
       dateLabel: bakuDateLabel(String(r.created_at)),
-      ticker,
-      // Session price first — the chip breathes with the rest of the site.
-      tickerPriceUsd: q?.extPriceUsd ?? q?.priceUsd ?? null,
-      tickerDayPct:
-        (q?.extPriceUsd ?? q?.priceUsd) != null &&
-        q?.prevCloseUsd != null &&
-        q.prevCloseUsd > 0
-          ? (q.extPriceUsd ?? q.priceUsd)! / q.prevCloseUsd - 1
-          : null,
+      ticker: r.ticker ? String(r.ticker) : null,
+      tickers: parseTickers(r.ticker).map((symbol) =>
+        symbol === FUND_TICKER
+          ? { symbol, price: null, currency: "azn", dayPct: null }
+          : quotedTicker(symbol, quotes[symbol]),
+      ),
       editable: isNewsEditable(String(r.created_at), now),
     };
   });

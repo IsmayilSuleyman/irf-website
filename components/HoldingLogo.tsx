@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { ASSET_ICONS } from "@/components/assetIcons";
 import { markDisc, metalOf } from "@/components/MetalMark";
 import { SectorIcon } from "@/components/SectorIcon";
+import { holdingLogoUrl } from "@/lib/logos";
 
 // Company logos for the Fond Portfeli rows (İsmayıl's ask), loaded from
 // Parqet's public logo CDN by ticker. Bitcoin, gold and silver keep the
@@ -11,25 +12,11 @@ import { SectorIcon } from "@/components/SectorIcon";
 // symbol) falls back to the sector glyph chip the rows used before, so the
 // list never shows a broken image.
 
-export const LOGO_BASE_URL = "https://assets.parqet.com/logos/symbol";
-
 const OWN_MARKS: Record<string, ReactNode> = {
   IBIT: ASSET_ICONS.btc,
   GLDM: ASSET_ICONS.gold,
   SIVR: ASSET_ICONS.silver,
 };
-
-/** The CDN url for a sheet symbol, or null when the symbol can't be one. */
-export function holdingLogoUrl(symbol: string): string | null {
-  // "BATS:DRAM" → DRAM; "BRK.B" → BRK-B (the CDN's spelling).
-  const clean = symbol
-    .trim()
-    .toUpperCase()
-    .replace(/^[A-Z]+:/, "")
-    .replace(/\./g, "-");
-  if (!/^[A-Z0-9-]{1,10}$/.test(clean)) return null;
-  return `${LOGO_BASE_URL}/${clean}?format=png`;
-}
 
 export function HoldingLogo({
   symbol,

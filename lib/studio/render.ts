@@ -1,3 +1,11 @@
+import { FUND_TICKER } from "@/lib/newsTickers";
+import { paintArticle } from "@/lib/studio/article";
+import {
+  asksForSharePrice,
+  flowChips,
+  paintChips,
+  pricedTickers,
+} from "@/lib/studio/chips";
 import { upperAz } from "@/lib/studio/facts";
 import { paletteFor, type Palette } from "@/lib/studio/palette";
 import {
@@ -13,6 +21,7 @@ import {
   linear,
   lockupWidth,
   paintRich,
+  photoOf,
   seal,
   type Assets,
   type Ctx,
@@ -37,6 +46,9 @@ import type {
 // not placed: the headline takes the size its length allows and the
 // picture gets whatever height is left, so a long slogan never runs into
 // the chart beneath it.
+//
+// A news item is the exception: it is read rather than glanced at, and
+// lib/studio/article.ts lays it out as a news page.
 
 type Layout = {
   padX: number;
@@ -99,6 +111,7 @@ function background(
   pal: Palette,
   motif: MotifId,
   fmt: FormatId,
+  picture = false,
 ): void {
   ctx.fillStyle = linear(ctx, 0, 0, W, H, pal.bg);
   ctx.fillRect(0, 0, W, H);
@@ -114,14 +127,18 @@ function background(
     ]);
 
   if (motif === "mark") {
-    // A poster-sized mark bleeding off the top-right corner.
+    // A poster-sized mark bleeding off the top-right corner — unless a
+    // picture lies there, which would leave only odd pieces of it showing.
     const size = m * (fmt === "wide" ? 1.25 : 1.12);
     const a = `rgba(${pal.motif},${pal.motifAlpha.toFixed(3)})`;
     const b = `rgba(${pal.motif},${(pal.motifAlpha * 0.6).toFixed(3)})`;
-    drawMark(ctx, W - m * 0.02, fmt === "story" ? m * 0.42 : m * 0.18, size, a, b);
+    if (!picture) drawMark(ctx, W - m * 0.02, fmt === "story" ? m * 0.42 : m * 0.18, size, a, b);
     // The story keeps its last 250px clear for the apps' own chrome; a
     // second mark there stops that band reading as an unfinished gap.
     if (fmt === "story") drawMark(ctx, m * 0.06, H - m * 0.1, m * 0.86, b, a);
+    // The other sizes have text that far down: a small one, in the corner
+    // the site address leaves free.
+    else if (picture) drawMark(ctx, W - m * 0.03, H - m * 0.03, m * 0.46, b, a);
   } else if (motif === "lines") {
     // The bond certificate's engraving, fading out toward the bottom-left.
     ctx.strokeStyle = fade(1.25);
@@ -152,7 +169,8 @@ function header(
   spec: PosterSpec,
   col: Rect,
   L: Layout,
-  badgeR: number,
+  /** Width the corner (seal or share price) takes out of the line. */
+  corner: number,
   assets: Assets | null,
 ): void {
   // The Manifest poster is about both houses, so it carries both logos.
@@ -162,7 +180,7 @@ function header(
         ? ["irf", "bank"]
         : ["bank", "irf"]
       : [spec.brand];
-  const room = col.w - (badgeR > 0 ? badgeR * 2 + 24 : 0);
+  const room = col.w - corner;
   const width = (mark: number) =>
     brands.reduce((s, b) => s + lockupWidth(b, mark, assets), 0) +
     (brands.length - 1) * mark * 0.62;
@@ -340,6 +358,11 @@ function paintText(ctx: Ctx, plan: TextPlan, x: number, y: number, w: number, pa
 
 // ── The poster ───────────────────────────────────────────────────────────
 
+export type RenderReport = {
+  /** The headline or the text didn't fit this size and ends in "…". */
+  clipped: boolean;
+};
+
 /**
  * Paints `spec` at `fmt` onto `ctx`. `scale` is device pixels per poster
  * pixel: 1 for the export and the main preview, a fraction for thumbnails
@@ -353,7 +376,7 @@ export function renderPoster(
   data: StudioData,
   assets: Assets | null,
   scale = 1,
-): void {
+): RenderReport {
   const W = fmt.w;
   const H = fmt.h;
   const L = LAYOUT[fmt.id];
@@ -372,7 +395,30 @@ export function renderPoster(
   ctx.imageSmoothingQuality = "high";
   ctx.clearRect(0, 0, W, H);
 
-  background(ctx, W, H, pal, spec.motif, fmt.id);
+  const picture = spec.template === "article" ? photoOf(spec.values.photo) : null;
+  background(ctx, W, H, pal, spec.motif, fmt.id, picture !== null && picture !== "failed");
+
+  if (spec.template === "article") {
+    const report = paintArticle({
+      ctx,
+      fmt,
+      pal,
+      spec,
+      data,
+      assets,
+      footer: (c) => footer(ctx, spec, c, L, pal),
+    });
+    // «İRF» there is a ticker, and joins the others under the headline.
+    const word = asksForSharePrice(spec.values.badge, data)
+      ? ""
+      : upperAz((spec.values.badge ?? "").trim());
+    if (word) {
+      const r = L.badge;
+      seal(ctx, W - L.padX - r, L.top + r, r, word, pal.cta, pal.ctaInk, pal.ctaShadow);
+    }
+    ctx.restore();
+    return report;
+  }
 
   const box: Rect = { x: L.padX, y: L.top, w: W - L.padX * 2, h: H - L.top - L.bottom };
   const wide = fmt.id === "wide";
@@ -380,9 +426,17 @@ export function renderPoster(
   const col: Rect = wide ? { ...box, w: box.w * 0.46 } : box;
 
   const badge = (spec.values.badge ?? "").trim();
-  const badgeR = badge ? L.badge : 0;
-  header(ctx, spec, col, L, badgeR, assets);
-  if (badge) {
+  const badgeR = L.badge;
+  if (asksForSharePrice(badge, data)) {
+    // «İRF» in the corner is not a word but the share's live price.
+    const chip = flowChips(ctx, pricedTickers(FUND_TICKER, data), "", col.w * 0.62, L.mark * 0.74);
+    const x = col.x + col.w - chip.width;
+    header(ctx, spec, col, L, chip.width + L.mark * 0.4, assets);
+    paintChips(ctx, chip, x, col.y + (L.mark - chip.height) / 2, pal, spec.style);
+  } else if (!badge) {
+    header(ctx, spec, col, L, 0, assets);
+  } else {
+    header(ctx, spec, col, L, badgeR * 2 + 24, assets);
     seal(
       ctx,
       col.x + col.w - badgeR,
@@ -398,10 +452,11 @@ export function renderPoster(
   const footTop = footer(ctx, spec, col, L, pal);
   const headBottom = col.y + L.mark;
   let art: Rect;
+  let plan: TextPlan;
   if (wide) {
     const top = headBottom + 40;
     const bottom = footTop - 40;
-    const plan = planText(ctx, spec, col.w, bottom - top, L);
+    plan = planText(ctx, spec, col.w, bottom - top, L);
     paintText(ctx, plan, col.x, top + Math.max(0, (bottom - top - plan.height) / 2), col.w, pal);
     art = { x: box.x + box.w * 0.525, y: box.y, w: box.w * 0.475, h: box.h };
   } else {
@@ -412,15 +467,16 @@ export function renderPoster(
       L.headMin * 2,
       Math.min(bodyH * L.textShare, bodyH - L.gapArt - L.minArt),
     );
-    const plan = planText(ctx, spec, col.w, maxText, L);
+    plan = planText(ctx, spec, col.w, maxText, L);
     paintText(ctx, plan, col.x, top, col.w, pal);
     const artTop = top + plan.height + (plan.height > 0 ? L.gapArt : 0);
     art = { x: col.x, y: artTop, w: col.w, h: Math.max(80, bottom - artTop) };
   }
 
   ctx.save();
-  tpl.art({ ctx, r: art, pal, brand: spec.brand, style: spec.style, data, v: spec.values });
+  tpl.art?.({ ctx, r: art, pal, brand: spec.brand, style: spec.style, data, v: spec.values });
   ctx.restore();
 
   ctx.restore();
+  return { clipped: (plan.head?.clipped || plan.sub?.clipped) ?? false };
 }

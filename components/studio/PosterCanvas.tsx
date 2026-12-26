@@ -3,11 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import {
   loadAssets,
+  loadPhoto,
+  photoOf,
   resetTextCache,
   setPosterFont,
   type Assets,
 } from "@/lib/studio/paint";
-import { renderPoster } from "@/lib/studio/render";
+import { renderPoster, type RenderReport } from "@/lib/studio/render";
 import {
   formatById,
   type FormatId,
@@ -69,6 +71,28 @@ export function usePosterKit(): { assets: Assets | null; tick: number; family: s
 }
 
 /**
+ * Fetches the news pictures the posters on screen use. `tick` moves each
+ * time one arrives (or fails), so the canvases showing it repaint.
+ */
+export function usePhotos(urls: string[]): { tick: number } {
+  const [tick, setTick] = useState(0);
+  const key = urls.filter(Boolean).join("\n");
+  useEffect(() => {
+    let alive = true;
+    for (const url of new Set(key.split("\n").filter(Boolean))) {
+      const before = photoOf(url);
+      void loadPhoto(url).then(() => {
+        if (alive && photoOf(url) !== before) setTick((t) => t + 1);
+      });
+    }
+    return () => {
+      alive = false;
+    };
+  }, [key]);
+  return { tick };
+}
+
+/**
  * A live poster. `pixelWidth` is the canvas's real width in device pixels:
  * the format's own width for the main preview (which is also what gets
  * exported), a couple of hundred for a thumbnail. CSS decides how large it
@@ -82,6 +106,7 @@ export function PosterCanvas({
   tick,
   pixelWidth,
   className,
+  onReport,
 }: {
   spec: PosterSpec;
   format: FormatId;
@@ -90,6 +115,8 @@ export function PosterCanvas({
   tick: number;
   pixelWidth: number;
   className?: string;
+  /** Told after every paint how it went. Must be a stable function. */
+  onReport?: (report: RenderReport) => void;
 }) {
   const own = useRef<HTMLCanvasElement | null>(null);
   const fmt = formatById(format);
@@ -102,10 +129,12 @@ export function PosterCanvas({
     // One paint per frame at most: typing fires a render per keystroke.
     const id = requestAnimationFrame(() => {
       const ctx = canvas.getContext("2d");
-      if (ctx) renderPoster(ctx, spec, fmt, data, assets, w / fmt.w);
+      if (!ctx) return;
+      const report = renderPoster(ctx, spec, fmt, data, assets, w / fmt.w);
+      onReport?.(report);
     });
     return () => cancelAnimationFrame(id);
-  }, [spec, fmt, data, assets, tick, w, h]);
+  }, [spec, fmt, data, assets, tick, w, h, onReport]);
 
   return (
     <canvas

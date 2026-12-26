@@ -32,6 +32,37 @@ export function useLivePricing(): LivePricingState | null {
   return useContext(LivePricingContext);
 }
 
+/** The İRF unit price as the page rendered it, and what it takes to move it
+ *  along with the live fund-wide delta. */
+export type UnitPriceQuote = {
+  priceAzn: number;
+  /** Fraction vs the last recorded close. */
+  changePct: number | null;
+  live: {
+    basePriceAzn: number;
+    prevCloseAzn: number | null;
+    totalUnits: number;
+  };
+};
+
+/** That price right now; the rendered one outside a provider (and during
+ *  hydration, where the provider starts from the same delta). */
+export function useLiveUnitPrice(
+  quote: UnitPriceQuote | null,
+): Pick<UnitPriceQuote, "priceAzn" | "changePct"> | null {
+  const ctx = useLivePricing();
+  if (!quote || !ctx || !(quote.live.totalUnits > 0)) return quote;
+  const { basePriceAzn, prevCloseAzn, totalUnits } = quote.live;
+  const priceAzn = basePriceAzn + ctx.deltaAzn / totalUnits;
+  return {
+    priceAzn,
+    changePct:
+      prevCloseAzn != null && prevCloseAzn > 0
+        ? priceAzn / prevCloseAzn - 1
+        : quote.changePct,
+  };
+}
+
 // Poll fast while prices actually move (regular/pre/post and the 23/5
 // night session), slow while a closed market's fold is pinned to the
 // after-market close. Hidden tabs pause.
