@@ -10,6 +10,14 @@ import {
   parseFundBondRows,
   type FundBondLot,
 } from "@/lib/fundBonds";
+import {
+  DEPOSIT_SECTOR,
+  DEPOSIT_SYMBOL,
+  fundDepositBook,
+  parseFundDepositRows,
+  type FundDeposit,
+  type FundDepositBook,
+} from "@/lib/fundDeposits";
 import type { NavPoint } from "@/lib/priceHistory";
 
 export type Holder = {
@@ -20,6 +28,7 @@ export type Holder = {
 };
 
 export type FundData = {
+  /** Everything the fund owns: the Watchlist total plus its deposits. */
   totalCapital: number;
   debtCapital: number;
   netCapital: number;
@@ -71,6 +80,8 @@ export type Holding = {
   avg200Usd: number | null;
   /** The bonds behind the "İSTİQRAZLAR" row; absent on every other row. */
   bonds?: FundBondLot[];
+  /** The deposits behind the "Depozitlər" row; absent on every other row. */
+  deposits?: FundDepositBook;
 };
 
 // Official CBAR peg — canonical definition moved to the client-safe money
@@ -181,14 +192,22 @@ function findRowByPrefix(rows: string[][], prefix: string): number {
   );
 }
 
-function parseFundData(irfRows: string[][], sahiblikRows: string[][]): FundData {
+/** The IRF tab's own "Depozitlər" row (label in col B, value in col D). The
+ *  sheet adds it to the net capital, on top of the Watchlist total. */
+function parseDepositsAzn(irfRows: string[][]): number {
+  const row = irfRows.find((r) => /^depozit/i.test(String(r?.[1] ?? "").trim()));
+  return Math.max(0, parseAzn(row?.[3]));
+}
+
+export function parseFundData(irfRows: string[][], sahiblikRows: string[][]): FundData {
   // Fund totals come from the IRF tab — labels in col A, values in col D (index 3)
   const cellAt = (label: string) => {
     const idx = findRowByPrefix(irfRows, label);
     return idx >= 0 ? irfRows[idx]?.[3] : undefined;
   };
 
-  const totalCapital = parseAzn(cellAt("Ümumi Kapital"));
+  const totalCapital =
+    parseAzn(cellAt("Ümumi Kapital")) + parseDepositsAzn(irfRows);
   const debtCapital = parseAzn(cellAt("Borclu Kapital"));
   const netCapital = parseAzn(cellAt("Xalis Kapital"));
   const totalUnits = parseAzn(cellAt("Pay sayı"));
@@ -325,16 +344,65 @@ function parseHoldings(rows: string[][]): Holding[] {
 export async function getHoldings(): Promise<Holding[]> {
   const snap = await getSheetSnapshot();
   const holdings = parseHoldings(snap.watchlist);
-  // The bond tab is read only once the Watchlist carries its row.
-  if (!holdings.some((h) => isBondRowSymbol(h.symbol))) return holdings;
-  const { lots, skipped } = parseFundBondRows(
-    await getBondSheetRows(),
-    sheetTodayIso(),
-  );
+  const depositsAzn = parseDepositsAzn(snap.irf);
+  // Each tab is read only once the sheet's total carries its money.
+  const [bonds, deposits] = await Promise.all([
+    holdings.some((h) => isBondRowSymbol(h.symbol))
+      ? bondTab.rows().then((r) => parseFundBondRows(r, sheetTodayIso()))
+      : null,
+    depositsAzn > 0
+      ? depositTab.rows().then((r) => parseFundDepositRows(r, sheetTodayIso()))
+      : null,
+  ]);
+  const skipped = [...(bonds?.skipped ?? []), ...(deposits?.skipped ?? [])];
   if (skipped.length > 0) {
-    console.error("İstiqrazlar rows that could not be read:", skipped);
+    console.error("Bond or deposit rows that could not be read:", skipped);
   }
-  return withFundBonds(holdings, lots);
+  return withFundDeposits(
+    bonds ? withFundBonds(holdings, bonds.lots) : holdings,
+    depositsAzn,
+    deposits?.lots ?? [],
+  );
+}
+
+/**
+ * Adds the deposits as one holding. Its value is the IRF tab's own figure —
+ * the one inside the unit price; the Depozitlər tab adds the details.
+ */
+export function withFundDeposits(
+  holdings: Holding[],
+  depositsAzn: number,
+  lots: FundDeposit[],
+): Holding[] {
+  if (!(depositsAzn > 0)) return holdings;
+  const book = lots.length > 0 ? fundDepositBook(lots) : undefined;
+  const cost = book?.countedAzn ?? depositsAzn;
+  const row: Holding = {
+    symbol: DEPOSIT_SYMBOL,
+    name: "Depozitlər",
+    sector: DEPOSIT_SECTOR,
+    priceUsd: depositsAzn / USD_TO_AZN,
+    avgPurchaseUsd: null,
+    sharesHeld: 1,
+    costBasisAzn: cost,
+    valueAzn: depositsAzn,
+    percent: 0,
+    isCash: false,
+    // Interest-free money has no result to show, not a result of 0,0%.
+    changePct: book && book.pnlAzn > 0 && cost > 0 ? book.pnlAzn / cost : null,
+    totalPnlUsd: book && book.pnlAzn > 0 ? book.pnlAzn : null,
+    dayChangeUsd: book && book.dailyAzn > 0 ? book.dailyAzn : null,
+    dayChangePct:
+      book && book.dailyAzn > 0 ? book.dailyAzn / depositsAzn : null,
+    ref4wUsd: null,
+    ref13wUsd: null,
+    refYtdUsd: null,
+    avg200Usd: null,
+    deposits: book,
+  };
+  const all = [...holdings, row].sort((a, b) => b.valueAzn - a.valueAzn);
+  const total = all.reduce((s, h) => s + h.valueAzn, 0);
+  return all.map((h) => ({ ...h, percent: h.valueAzn / total }));
 }
 
 /**
@@ -375,46 +443,50 @@ function sheetTodayIso(now: Date = new Date()): string {
   }).format(now);
 }
 
-// The fund's own bonds (the İstiqrazlar tab). Isolated like Aktivlər: a tab
+// The tabs behind the bond and deposit rows. Isolated like Aktivlər: a tab
 // that doesn't exist reads as empty, transient failures are never cached.
 // Raw values, so 99,34% arrives as 0.9934 whatever the cell's format.
-const getCachedBondSheetRows = unstable_cache(
-  async (): Promise<unknown[][]> => {
-    const sheetId = process.env.SHEET_ID;
-    if (!sheetId) return [];
-    try {
-      const sheets = sheetsApi({ version: "v4", auth: getAuth() });
-      const res = await sheets.spreadsheets.values.get({
-        spreadsheetId: sheetId,
-        range: "'İstiqrazlar'!A2:M60",
-        valueRenderOption: "UNFORMATTED_VALUE",
-        dateTimeRenderOption: "FORMATTED_STRING",
-      });
-      return (res.data.values ?? []) as unknown[][];
-    } catch (err) {
-      const code = (err as { code?: number | string })?.code;
-      if (code === 400 || code === 404 || code === "400" || code === "404") {
-        return [];
+function detailTab(range: string, cacheKey: string) {
+  const cached = unstable_cache(
+    async (): Promise<unknown[][]> => {
+      const sheetId = process.env.SHEET_ID;
+      if (!sheetId) return [];
+      try {
+        const sheets = sheetsApi({ version: "v4", auth: getAuth() });
+        const res = await sheets.spreadsheets.values.get({
+          spreadsheetId: sheetId,
+          range,
+          valueRenderOption: "UNFORMATTED_VALUE",
+          dateTimeRenderOption: "FORMATTED_STRING",
+        });
+        return (res.data.values ?? []) as unknown[][];
+      } catch (err) {
+        const code = (err as { code?: number | string })?.code;
+        if (code === 400 || code === 404 || code === "400" || code === "404") {
+          return [];
+        }
+        throw err;
       }
-      throw err;
-    }
-  },
-  ["irf-fund-bonds"],
-  { revalidate: 60, tags: ["sheet"] },
-);
-
-let lastGoodBondRows: unknown[][] | null = null;
-
-async function getBondSheetRows(): Promise<unknown[][]> {
-  try {
-    const rows = await getCachedBondSheetRows();
-    lastGoodBondRows = rows;
-    return rows;
-  } catch (err) {
-    console.error("İstiqrazlar sheet fetch failed, serving fallback:", err);
-    return lastGoodBondRows ?? [];
-  }
+    },
+    [cacheKey],
+    { revalidate: 60, tags: ["sheet"] },
+  );
+  let lastGood: unknown[][] | null = null;
+  return {
+    async rows(): Promise<unknown[][]> {
+      try {
+        lastGood = await cached();
+        return lastGood;
+      } catch (err) {
+        console.error(`${range} fetch failed, serving fallback:`, err);
+        return lastGood ?? [];
+      }
+    },
+  };
 }
+
+const bondTab = detailTab("'İstiqrazlar'!A2:M60", "irf-fund-bonds");
+const depositTab = detailTab("'Depozitlər'!A2:G40", "irf-fund-deposits");
 
 export type AssetTransaction = {
   holderName: string;

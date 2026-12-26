@@ -120,6 +120,7 @@ import {
 import { resolveSellSignals } from "@/lib/sellSignals";
 import { BuyTicketPodium } from "@/components/BuyTicketPodium";
 import { fundBondRow, isBondSector } from "@/lib/fundBonds";
+import { isDepositSector } from "@/lib/fundDeposits";
 import { computePolicyReport } from "@/lib/investmentPolicy";
 import { getMarketSignals } from "@/lib/marketSignals";
 import { InvestmentPolicyCard } from "@/components/InvestmentPolicyCard";
@@ -693,9 +694,13 @@ export default async function DashboardPage({
     : [];
   // Günün icmalı (fund view): the day's best and worst holding by daily %
   // move — everything else the card needs is already on hand for the hero.
-  // Bonds are left out: a day of interest is not a market move.
+  // Bonds and deposits are left out: a day of interest is not a market move.
   const dayMovers = holdings.filter(
-    (h) => !h.isCash && h.dayChangePct != null && !isBondSector(h.sector),
+    (h) =>
+      !h.isCash &&
+      h.dayChangePct != null &&
+      !isBondSector(h.sector) &&
+      !isDepositSector(h.sector),
   );
   const bestMover =
     fundView && dayMovers.length > 0
@@ -1196,10 +1201,20 @@ export default async function DashboardPage({
                 });
               }
 
-              // The bond row is one line in the list but a slice per bond here.
+              // The bond and deposit rows are one line each in the list but a
+              // slice per bond and per deposit here.
               const stockSlices = colored.flatMap(({ holding, color }) => {
                 const sector = holding.sector ?? "Naməlum";
-                if (!holding.bonds)
+                const parts =
+                  holding.bonds?.map((lot) => ({
+                    name: lot.name,
+                    value: lot.position.valueAzn,
+                  })) ??
+                  holding.deposits?.lots.map((d) => ({
+                    name: `${d.bank} · depozit`,
+                    value: d.valueAzn,
+                  }));
+                if (!parts)
                   return [
                     {
                       name: holding.name,
@@ -1208,11 +1223,10 @@ export default async function DashboardPage({
                       sector,
                     },
                   ];
-                return [...holding.bonds]
-                  .sort((a, b) => b.position.valueAzn - a.position.valueAzn)
-                  .map((lot, idx) => ({
-                    name: lot.name,
-                    value: lot.position.valueAzn,
+                return parts
+                  .sort((a, b) => b.value - a.value)
+                  .map((part, idx) => ({
+                    ...part,
                     fill: mixWithWhite(color, Math.min(idx * 0.14, 0.55)),
                     sector,
                   }));
@@ -1281,6 +1295,8 @@ export default async function DashboardPage({
                               isCash: holding.isCash,
                               color,
                               ...fundBondRow(holding.bonds),
+                              isDeposit: isDepositSector(holding.sector),
+                              deposits: holding.deposits,
                             }))}
                           extended={
                             extendedPortfolio
