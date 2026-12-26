@@ -10,19 +10,20 @@ import {
 
 // The record every change to a money setting leaves: what it was, what it
 // became, when. The rows live in public.settings_changes and are written by
-// the database itself (a trigger on fund_config for the commission,
-// admin_set_bank_product_terms for the hand-set rate tables, and
-// reprice_bank_rates / set_bank_rate_policy for the liquidity-driven ones —
-// see the admin_settings and dynamic_bank_rates migrations), so no page or
-// route can forget to log, and none can edit the log. Only an admin can
-// read it. Tənzimləmələr lists the latest ones.
+// the database itself (triggers on fund_config for the commission and the
+// ownership caps, admin_set_bank_product_terms for the hand-set rate tables,
+// and reprice_bank_rates / set_bank_rate_policy for the liquidity-driven
+// ones — see the admin_settings, dynamic_bank_rates and share_ownership_caps
+// migrations), so no page or route can forget to log, and none can edit the
+// log. Only an admin can read it. Tənzimləmələr lists the latest ones.
 
 export type SettingChange = {
   id: number;
   /** ISO timestamp. */
   changedAt: string;
   /**
-   * 'commission' | 'deposit_rates' | 'credit_rates' (hand-set tables) |
+   * 'commission' | 'share_caps' (who may own how much of the fund) |
+   * 'deposit_rates' | 'credit_rates' (hand-set tables) |
    * 'deposit_rates_auto' | 'credit_rates_auto' (priced from liquidity) |
    * 'bank_rate_policy' (the rule itself) — or a later setting.
    */
@@ -282,6 +283,21 @@ function policyLines(oldValue: unknown, newValue: unknown): string[] {
   return lines;
 }
 
+/** Which of the two ownership caps moved, in the settings card's words. */
+function capLines(oldValue: unknown, newValue: unknown): string[] {
+  const read = (v: unknown, key: string) =>
+    v && typeof v === "object" ? asNumber((v as Record<string, unknown>)[key]) : null;
+  const show = (n: number | null) => (n == null ? "—" : pct(commissionToPct(n)));
+  return [
+    { key: "float_cap_pct", name: "İsmayıldan başqa hamı" },
+    { key: "external_cap_pct", name: "Kənar üzvlər" },
+  ].flatMap(({ key, name }) => {
+    const was = read(oldValue, key);
+    const now = read(newValue, key);
+    return was === now ? [] : [`${name}: ${show(was)} → ${show(now)}`];
+  });
+}
+
 /** A value of a setting this code does not know, short enough for a row. */
 function compact(v: unknown): string {
   if (v == null) return "—";
@@ -299,6 +315,10 @@ export function describeSettingChange(
       const show = (n: number | null) =>
         n == null ? "—" : pct(commissionToPct(n));
       return { label: "Pay komissiyası", lines: [`${show(was)} → ${show(now)}`] };
+    }
+    case "share_caps": {
+      const lines = capLines(change.oldValue, change.newValue);
+      return { label: "Pay limitləri", lines: lines.length > 0 ? lines : ["—"] };
     }
     case "deposit_rates":
     case "credit_rates": {

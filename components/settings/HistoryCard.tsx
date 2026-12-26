@@ -7,8 +7,8 @@ import {
 import { CARD, CARD_TITLE, EYEBROW, HINT } from "@/components/settings/ui";
 
 // "Tarixçə" — the last changes to the money settings above (commission,
-// deposit and credit rates, the rule that prices them): what it was, what
-// it became, when. The rows are written by the database
+// ownership caps, deposit and credit rates, the rule that prices them): what
+// it was, what it became, when. The rows are written by the database
 // (public.settings_changes), not by this page; the save buttons refresh the
 // route, so a change shows up here at once. A nightly repricing of both
 // rate tables reads as one entry (historyEntries).
@@ -29,7 +29,7 @@ export function HistoryCard({
   const entries = historyEntries(changes);
   return (
     <div className={CARD}>
-      <p className={EYEBROW}>Komissiya və faizlər</p>
+      <p className={EYEBROW}>Komissiya, limitlər və faizlər</p>
       <p className={CARD_TITLE}>
         {status === "ready" && changes.length === 0
           ? "Hələ heç nə dəyişməyib"
@@ -40,7 +40,7 @@ export function HistoryCard({
           ? "Baza yenilənəndən sonra işə düşəcək; o vaxta qədər komissiya və faiz dəyişiklikləri qeydə alınmır."
           : status === "failed"
             ? "Səhifəni yeniləyin. Qeydlərin özü bazada qalır."
-            : "Komissiyanın və faiz dərəcələrinin hər dəyişikliyi burada qalır — əl ilə edilən də, likvidliyə görə avtomatik hesablanan da: nə idi, nə oldu, nə vaxt. Qeydi baza özü yazır — silmək və ya düzəltmək olmur."}
+            : "Komissiyanın, pay limitlərinin və faiz dərəcələrinin hər dəyişikliyi burada qalır — əl ilə edilən də, likvidliyə görə avtomatik hesablanan da: nə idi, nə oldu, nə vaxt. Qeydi baza özü yazır — silmək və ya düzəltmək olmur."}
       </p>
 
       {entries.length > 0 ? (

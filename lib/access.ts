@@ -11,8 +11,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  *   /dashboard (holdings, the shareholder list by name) and no bank-wide
  *   view (every depositor and borrower by name). Share purchases of all
  *   externals TOGETHER are capped at fund_config.external_cap_pct of the
- *   fund (2%: with the 10% float cap that leaves the family 8%), enforced
- *   in the place_order RPC.
+ *   fund, a slice inside float_cap_pct (everyone except İsmayıl), enforced
+ *   in the place_order RPC. İsmayıl edits both in Tənzimləmələr.
  *
  * Membership lives in the server-controlled `external_users` table
  * (mirrors `admin_users`); nothing client-writable takes part.

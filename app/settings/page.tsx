@@ -8,6 +8,7 @@ import { getRatePolicyState } from "@/lib/bankRatePolicy";
 import { getBondPaymentAdminData } from "@/lib/bonds";
 import { previewBondPaymentReminders } from "@/lib/bondReminders";
 import { getSettingsChanges } from "@/lib/settingsChanges";
+import { getShareCaps } from "@/lib/shareCaps";
 import {
   bakuToday,
   bondPaymentsDue,
@@ -23,11 +24,12 @@ import type { ReminderStatus } from "@/components/settings/BondPaymentsCard";
 
 // Tənzimləmələr — İsmayıl's settings, one page for the switches that used
 // to be scattered: the theme and this device's push (the header had the
-// first, the bell half of the second), the pay commission (stored in
-// fund_config, but with no page to change it), the bank's advertised rates
-// (was a panel at the bottom of /bank) and the istiqraz coupon / nominal
-// payments (was a form on /bonds), now with the list of what is due — and,
-// last, the record the database keeps of every commission / rate change.
+// first, the bell half of the second), the pay commission and the caps on
+// who may own how much of the fund (both stored in fund_config, but with no
+// page to change them), the bank's advertised rates (was a panel at the
+// bottom of /bank) and the istiqraz coupon / nominal payments (was a form on
+// /bonds), now with the list of what is due — and, last, the record the
+// database keeps of every commission / cap / rate change.
 // The gear in the header cluster opens it.
 //
 // Admin only, by the database's own test (is_fund_admin) — the same one
@@ -50,7 +52,7 @@ export default async function SettingsPage() {
   // One round trip for the gate and everything the cards show. The reads
   // run under İsmayıl's own session, so for anyone else row-level security
   // would hand back nothing — and the gate below sends them away first.
-  const [isAdmin, quotes, terms, bondData, reminderProbe, devices, history, rates] =
+  const [isAdmin, quotes, terms, bondData, reminderProbe, devices, history, rates, caps] =
     await Promise.all([
       // An RPC failure reads as "not admin": the page fails closed.
       Promise.resolve(supabase.rpc("is_fund_admin")).then(
@@ -79,6 +81,8 @@ export default async function SettingsPage() {
       // The liquidity rule behind the rate tables (admin-read as well) and
       // the nightly snapshot it prices from.
       getRatePolicyState(supabase),
+      // Admin-gated in the database; "pending" until the function exists.
+      getShareCaps(supabase),
     ]);
   if (!isAdmin) redirect("/portal");
 
@@ -121,6 +125,7 @@ export default async function SettingsPage() {
       deviceCount={devices}
       commission={quotes?.commission ?? null}
       unitPrice={quotes?.unitPrice ?? 0}
+      shareCaps={caps}
       terms={terms}
       rates={rates}
       due={bondPaymentsDue(dueInput)}

@@ -79,15 +79,19 @@ import { parseGoogleLinkStatus } from "@/lib/googleLink";
 
 export const dynamic = "force-dynamic";
 
-/** fund_config.external_cap_pct via market_status — the access panel quotes
- *  it; null until the market is configured (or the migration applied). */
-async function readExternalCapPct(
+/** fund_config's two ownership caps via market_status — the access panel
+ *  quotes them; null until the market is configured. */
+async function readShareCaps(
   supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>,
-): Promise<number | null> {
+): Promise<{ external: number; total: number } | null> {
   const { data } = await supabase.rpc("market_status");
-  const raw = (data as { external_cap_pct?: unknown } | null)?.external_cap_pct;
-  const v = Number(raw);
-  return raw != null && Number.isFinite(v) ? v : null;
+  const row = data as { external_cap_pct?: unknown; float_cap_pct?: unknown } | null;
+  if (row?.external_cap_pct == null || row.float_cap_pct == null) return null;
+  const caps = {
+    external: Number(row.external_cap_pct),
+    total: Number(row.float_cap_pct),
+  };
+  return Number.isFinite(caps.external) && Number.isFinite(caps.total) ? caps : null;
 }
 
 // Bank-app style quick actions: the bank's products/venues one tap away.
@@ -374,17 +378,17 @@ export default async function BankPage({
         offers: [] as Awaited<ReturnType<typeof getAllCreditOffers>>,
         appUsersRaw: null as Awaited<ReturnType<typeof listAppUsers>>,
         registrations: [] as Awaited<ReturnType<typeof listRegistrations>>,
-        externalCapPct: null as number | null,
+        shareCaps: null as Awaited<ReturnType<typeof readShareCaps>>,
       };
     }
-    const [rewardTotals, interestTotals, offers, appUsersRaw, registrations, capPct] =
+    const [rewardTotals, interestTotals, offers, appUsersRaw, registrations, caps] =
       await Promise.all([
         getDailyRewardTotals(supabase),
         getBankInterestTotals(supabase),
         getAllCreditOffers(),
         listAppUsers(supabase),
         listRegistrations(supabase),
-        readExternalCapPct(supabase),
+        readShareCaps(supabase),
       ]);
     return {
       rewardTotals,
@@ -392,7 +396,7 @@ export default async function BankPage({
       offers,
       appUsersRaw,
       registrations,
-      externalCapPct: appUsersRaw ? capPct : null,
+      shareCaps: appUsersRaw ? caps : null,
     };
   });
   // Bank-wide inputs for the admin cabinet and the credit-offer banner —
@@ -577,7 +581,7 @@ export default async function BankPage({
       offers: adminOffers,
       appUsersRaw,
       registrations,
-      externalCapPct,
+      shareCaps,
     },
     [sharedAccounts, sharedBondFundingAzn, sharedTerms],
   ] = await Promise.all([
@@ -992,7 +996,7 @@ export default async function BankPage({
                   <AccessPanel
                     users={appUsers}
                     selfId={user.id}
-                    externalCapPct={externalCapPct}
+                    shareCaps={shareCaps}
                   />
                 </div>
               ) : null}

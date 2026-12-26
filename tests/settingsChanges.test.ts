@@ -70,10 +70,31 @@ describe("describeSettingChange", () => {
     ).toEqual(["—"]);
   });
 
+  it("names the ownership cap that moved, and only that one", () => {
+    const caps = (float_cap_pct: number, external_cap_pct: number) => ({
+      float_cap_pct,
+      external_cap_pct,
+    });
+    const lines = (oldValue: unknown, newValue: unknown) =>
+      describeSettingChange({ setting: "share_caps", oldValue, newValue });
+    expect(lines(caps(0.1, 0.02), caps(0.15, 0.03))).toEqual({
+      label: "Pay limitləri",
+      lines: ["İsmayıldan başqa hamı: 10% → 15%", "Kənar üzvlər: 2% → 3%"],
+    });
+    expect(lines(caps(0.1, 0.02), caps(0.1, 0.0125)).lines).toEqual([
+      "Kənar üzvlər: 2% → 1,25%",
+    ]);
+    expect(lines(null, caps(0.1, 0)).lines).toEqual([
+      "İsmayıldan başqa hamı: — → 10%",
+      "Kənar üzvlər: — → 0%",
+    ]);
+    expect(lines(caps(0.1, 0.02), caps(0.1, 0.02)).lines).toEqual(["—"]);
+  });
+
   it("still shows a setting it does not know", () => {
     expect(
-      describeSettingChange({ setting: "float_cap_pct", oldValue: 0.1, newValue: 0.15 }),
-    ).toEqual({ label: "float_cap_pct", lines: ["0.1 → 0.15"] });
+      describeSettingChange({ setting: "some_new_pct", oldValue: 0.1, newValue: 0.15 }),
+    ).toEqual({ label: "some_new_pct", lines: ["0.1 → 0.15"] });
   });
 });
 
