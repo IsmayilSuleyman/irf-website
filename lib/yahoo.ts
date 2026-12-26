@@ -1,4 +1,5 @@
 import YahooFinance from "yahoo-finance2";
+import { isBondRowSymbol } from "@/lib/fundBonds";
 
 const yahooFinance = new YahooFinance({ suppressNotices: ["yahooSurvey"] });
 
@@ -63,7 +64,7 @@ const NON_TICKERS = new Set(["CASH"]);
 
 export function isTickerSymbol(raw: string): boolean {
   const s = toYahooSymbol(raw);
-  return s.length > 0 && !NON_TICKERS.has(s);
+  return s.length > 0 && !NON_TICKERS.has(s) && !isBondRowSymbol(s);
 }
 
 const numOrNull = (v: unknown): number | null => {

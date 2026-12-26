@@ -3,6 +3,7 @@ import {
   getDailyCloses,
   getExtendedQuotes,
   getIntradaySpark,
+  isTickerSymbol,
   toYahooSymbol,
 } from "@/lib/yahoo";
 import { getHoldings } from "@/lib/sheets";
@@ -228,7 +229,7 @@ export async function getHoldingsTicker(): Promise<TickerQuote[]> {
   try {
     const holdings = await getHoldings();
     const list = holdings
-      .filter((h) => !h.isCash && h.symbol.trim() !== "" && h.sharesHeld > 0)
+      .filter((h) => !h.isCash && isTickerSymbol(h.symbol) && h.sharesHeld > 0)
       .map((h) => ({
         s: h.symbol.trim().toUpperCase(),
         n: h.name,
@@ -262,6 +263,7 @@ export async function getTickerHistory(key: string): Promise<HistoryPoint[]> {
       const held = holdings.some(
         (h) =>
           !h.isCash &&
+          isTickerSymbol(h.symbol) &&
           h.symbol.trim().toUpperCase() === ticker &&
           h.sharesHeld > 0,
       );

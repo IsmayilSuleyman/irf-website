@@ -20,11 +20,14 @@ type IconKey =
   | "energy"
   | "finance"
   | "utilities"
+  | "bond"
   | "fallback";
 
 // Order matters: "Q.Zəruri İstehlak" contains "Zəruri İstehlak", so the
 // discretionary test must run before the staples one.
 const MATCHERS: [RegExp, IconKey][] = [
+  // First: "İstiqraz ETF" is a bond, not an equity fund.
+  [/istiqraz|bond/, "bond"],
   [/nağd|cash/, "cash"],
   [/q\.?\s*zəruri|discretionary/, "discretionary"],
   [/zəruri|istehlak|staple/, "staples"],
@@ -51,6 +54,15 @@ function iconKeyFor(sector: string): IconKey {
 
 // Lucide-style 24px stroke glyphs, tinted by the parent via currentColor.
 const GLYPHS: Record<IconKey, React.ReactNode> = {
+  bond: (
+    <>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h5" />
+      <path d="M14 2l6 6v3" />
+      <path d="M8 9h4M8 13h3" />
+      <circle cx="17" cy="16" r="3" />
+      <path d="m15.5 18.6-.5 3.4 2-1.2 2 1.2-.5-3.4" />
+    </>
+  ),
   cash: (
     <>
       <rect x="2" y="6" width="20" height="12" rx="2" />

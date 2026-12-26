@@ -13,14 +13,22 @@
 // override list for funds whose sector text would mislead the policy — a
 // bitcoin ETF is "ETF" to the sheet but Bitcoin to the caps.
 
-export type Sleeve = "broadEtf" | "stocks" | "metals" | "bitcoin" | "cash";
-export type SleeveKind = "floor" | "cap";
+export type Sleeve =
+  | "broadEtf"
+  | "stocks"
+  | "metals"
+  | "bitcoin"
+  | "bonds"
+  | "cash";
+/** "none": the written policy names no limit for the sleeve (yet). */
+export type SleeveKind = "floor" | "cap" | "none";
 
 export const SLEEVE_ORDER: Sleeve[] = [
   "broadEtf",
   "stocks",
   "metals",
   "bitcoin",
+  "bonds",
   "cash",
 ];
 
@@ -31,6 +39,7 @@ export const SLEEVE_LABELS: Record<Sleeve, string> = {
   stocks: "Fərdi səhmlər",
   metals: "Qiymətli metallar",
   bitcoin: "Bitkoin",
+  bonds: "İstiqrazlar",
   cash: "Nağd ehtiyat",
 };
 
@@ -41,6 +50,9 @@ export const POLICY = {
     stocks: { limit: 0.25, kind: "cap" as SleeveKind },
     metals: { limit: 0.15, kind: "cap" as SleeveKind },
     bitcoin: { limit: 0.1, kind: "cap" as SleeveKind },
+    // Not a rule: bonds are only kept out of the stock and ETF sleeves. A
+    // limit is a §7 amendment and goes here once İsmayıl has written it.
+    bonds: { limit: 0, kind: "none" as SleeveKind },
     cash: { limit: 0.1, kind: "cap" as SleeveKind },
   },
   /** §3: a capped sleeve more than 2pp above its cap forces a quarterly sell. */
@@ -104,6 +116,7 @@ const SYMBOL_SLEEVES: Record<string, Sleeve> = {
 // Order matters: "Bitcoin ETF" or "Qızıl ETF" as sector text must resolve to
 // the asset, not to the broad-ETF sleeve, so /etf/ is tested last.
 const SLEEVE_MATCHERS: [RegExp, Sleeve][] = [
+  [/istiqraz|bond/, "bonds"],
   [/qiymətli|metal|qızıl|gold|gümüş|silver/, "metals"],
   [/kripto|crypto|bitkoin|bitcoin|btc/, "bitcoin"],
   [/etf|indeks|index/, "broadEtf"],
@@ -272,6 +285,7 @@ export function computePolicyReport(
     stocks: 0,
     metals: 0,
     bitcoin: 0,
+    bonds: 0,
     cash: 0,
   };
   const stockPositions: PolicyHoldingInput[] = [];
@@ -282,7 +296,10 @@ export function computePolicyReport(
     if (sleeve === "stocks") stockPositions.push(h);
   }
 
-  const sleeves: SleeveRow[] = SLEEVE_ORDER.map((sleeve) => {
+  // No limit and nothing held: leave the row out instead of showing a zero.
+  const sleeves: SleeveRow[] = SLEEVE_ORDER.filter(
+    (s) => POLICY.sleeves[s].kind !== "none" || sleeveValues[s] > 0,
+  ).map((sleeve) => {
     const { limit, kind } = POLICY.sleeves[sleeve];
     const valueAzn = sleeveValues[sleeve];
     const actualPct = totalAzn > 0 ? valueAzn / totalAzn : 0;
@@ -293,7 +310,7 @@ export function computePolicyReport(
         status = "under";
         deltaAzn = limit * totalAzn - valueAzn;
       }
-    } else if (actualPct > limit) {
+    } else if (kind === "cap" && actualPct > limit) {
       status = actualPct > limit + POLICY.ratchetBand ? "trim" : "over";
       deltaAzn = valueAzn - limit * totalAzn;
     }

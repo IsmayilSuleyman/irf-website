@@ -71,7 +71,9 @@ function SleeveBar({ row }: { row: SleeveRow }) {
             {pct1(row.actualPct)}
           </span>
           <span className="ml-1.5 text-black/55 dark:text-white/60">
-            / {row.kind === "floor" ? "min" : "maks"} {pct0(row.limit)}
+            {row.kind === "none"
+              ? "/ limit yoxdur"
+              : `/ ${row.kind === "floor" ? "min" : "maks"} ${pct0(row.limit)}`}
           </span>
         </div>
       </div>
@@ -81,11 +83,13 @@ function SleeveBar({ row }: { row: SleeveRow }) {
           style={{ width: `${fillPct}%` }}
         />
         {/* The limit tick: floor to reach, or cap not to cross. */}
-        <div
-          aria-hidden
-          className="absolute -top-[3px] h-3 w-px bg-black/35 dark:bg-white/55"
-          style={{ left: `${tickPct}%` }}
-        />
+        {row.kind !== "none" ? (
+          <div
+            aria-hidden
+            className="absolute -top-[3px] h-3 w-px bg-black/35 dark:bg-white/55"
+            style={{ left: `${tickPct}%` }}
+          />
+        ) : null}
       </div>
       <div className="flex items-center justify-between gap-3 text-[12px]">
         <span className="num text-black/55 dark:text-white/60">

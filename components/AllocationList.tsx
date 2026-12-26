@@ -22,10 +22,17 @@ import {
   useMiniCharts,
 } from "@/components/ViewOptions";
 import { HoldingLogo } from "@/components/HoldingLogo";
+import { FundBondBookPanel } from "@/components/FundBondBookPanel";
+import { FundBondDetails } from "@/components/FundBondDetails";
 import {
   MomentumFactorRows,
   scorePill,
 } from "@/components/MomentumFactorTable";
+import type {
+  FundBondBook,
+  FundBondPosition,
+  FundBondTerms,
+} from "@/lib/fundBonds";
 import type { ScoredItem } from "@/lib/momentum";
 import type { ExtendedMode, ExtendedSymbolQuote } from "@/lib/extendedPortfolio";
 import {
@@ -52,6 +59,11 @@ type Item = {
   dayChangeAzn?: number | null;
   totalPnlAzn?: number | null;
   isCash?: boolean;
+  /** Set on the fund's individual bonds: no live quote, so the row shows
+   *  the coupon and opens the payment schedule instead of a price chart. */
+  bond?: { terms: FundBondTerms; position: FundBondPosition } | null;
+  /** Set on the one row that stands for several bonds; opens to list them. */
+  bondBook?: FundBondBook | null;
   color?: string;
 };
 
@@ -211,7 +223,7 @@ function ChangeBadge({
     return (
       <span className={base}>
         {icon}
-        {label}
+        <span className="whitespace-nowrap">{label}</span>
       </span>
     );
   }
@@ -508,14 +520,23 @@ export function AllocationList({
       <ul className="flex flex-col divide-y divide-[color:var(--glass-border)]">
         {visibleRows.map((item) => {
           const ticker = (item.symbol ?? "").trim().toUpperCase();
-          const primary = item.isCash ? item.name : ticker || item.name;
-          const secondary =
-            !item.isCash && ticker && item.name.toUpperCase() !== ticker
+          const bond = item.bond ?? null;
+          const book = item.bondBook ?? null;
+          const isBond = bond != null || book != null;
+          const primary =
+            item.isCash || isBond ? item.name : ticker || item.name;
+          const secondary = book
+            ? book.avgYield != null
+              ? `${formatGrouped(book.avgYield * 100, 2)}% orta gəlirlik`
+              : null
+            : bond
+              ? `${formatGrouped(bond.terms.couponRate * 100, 2)}% kupon`
+            : !item.isCash && ticker && item.name.toUpperCase() !== ticker
               ? item.name
               : null;
 
           const showPrice =
-            visible.price && item.priceUsd != null && !item.isCash;
+            visible.price && item.priceUsd != null && !item.isCash && !book;
           const showTotal =
             visible.totalChange && item.changePct != null && !item.isCash;
           const showDay =
@@ -535,6 +556,9 @@ export function AllocationList({
               : null;
           const momoRow = momentum?.[ticker] ?? null;
           const momoIsOpen = !!(momoRow && momoOpen[item.name]);
+          const bondIsOpen = !!(isBond && momoOpen[item.name]);
+          const expandable = momoRow != null || isBond;
+          const isOpen = momoIsOpen || bondIsOpen;
           const toggleMomo = () =>
             setMomoOpen((m) => ({ ...m, [item.name]: !m[item.name] }));
 
@@ -559,7 +583,9 @@ export function AllocationList({
                   item.sharesHeld > 0 && (
                     <AnimatedFigure keyName="shares" inline>
                       <span className="num whitespace-nowrap text-[12px] text-black/55 dark:text-white/60">
-                        {formatUnits(item.sharesHeld)} pay
+                        {book
+                          ? `${book.lots.length} istiqraz`
+                          : `${formatUnits(item.sharesHeld)} ${bond ? "ədəd" : "pay"}`}
                       </span>
                     </AnimatedFigure>
                   )}
@@ -608,13 +634,13 @@ export function AllocationList({
                   the factor drill-down. */}
               <div
                 className={`flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5 ${
-                  momoRow ? "cursor-pointer select-none" : ""
+                  expandable ? "cursor-pointer select-none" : ""
                 }`}
-                {...(momoRow
+                {...(expandable
                   ? {
                       role: "button" as const,
                       tabIndex: 0,
-                      "aria-expanded": momoIsOpen,
+                      "aria-expanded": isOpen,
                       onClick: toggleMomo,
                       onKeyDown: (e: React.KeyboardEvent) => {
                         if (e.key === "Enter" || e.key === " ") {
@@ -639,7 +665,7 @@ export function AllocationList({
                   symbol={ticker}
                   sector={item.sector}
                   color={item.color}
-                  isCash={item.isCash}
+                  isCash={item.isCash || isBond}
                 />
                 <div className="flex min-w-0 flex-1 flex-col gap-0">
                   <span className="flex min-w-0 items-center gap-1.5">
@@ -649,7 +675,11 @@ export function AllocationList({
                         name and demotes the ticker beside it; phones keep
                         the ticker (the name would truncate to a letter). */}
                     <span
-                      className={`num min-w-0 truncate text-sm font-semibold leading-tight tracking-wide text-black/85 dark:text-white/90 sm:text-base ${
+                      className={`num min-w-0 ${
+                        // Two bonds of one issuer differ only in the year at
+                        // the end, so a bond's name wraps instead of cutting.
+                        bond ? "" : "truncate"
+                      } text-sm font-semibold leading-tight tracking-wide text-black/85 dark:text-white/90 sm:text-base ${
                         momoIsOpen && secondary ? "sm:hidden" : ""
                       }`}
                     >
@@ -665,12 +695,12 @@ export function AllocationList({
                         </span>
                       </span>
                     ) : null}
-                    {momoRow && (
+                    {expandable && (
                       <svg
                         aria-hidden
                         viewBox="0 0 10 6"
                         className={`h-1.5 w-2.5 shrink-0 fill-none stroke-current text-black/30 transition-transform dark:text-white/35 ${
-                          momoIsOpen ? "rotate-180" : ""
+                          isOpen ? "rotate-180" : ""
                         }`}
                         strokeWidth="1.5"
                         strokeLinecap="round"
@@ -739,6 +769,13 @@ export function AllocationList({
                         inline
                       >
                         {(() => {
+                          // One bond's price in manat, whatever the column's
+                          // currency: the market's "99,34%" quote reads as a
+                          // change here, so it stays in the opened panel.
+                          if (bond)
+                            return formatAzn(
+                              bond.terms.nominalAzn * bond.terms.price,
+                            );
                           const p = (
                             extQuote ? extQuote.priceUsd : item.priceUsd
                           ) as number;
@@ -797,10 +834,16 @@ export function AllocationList({
                         <ChangeBadge
                           pct={item.dayChangePct as number}
                           amountAzn={item.dayChangeAzn}
-                          mode={dayMode[item.name] ?? "pct"}
-                          onToggle={() => flipMode(setDayMode, item.name)}
+                          // A day of interest rounds to 0,0%; the amount
+                          // is the figure that says something.
+                          mode={isBond ? "amount" : (dayMode[item.name] ?? "pct")}
+                          onToggle={
+                            isBond
+                              ? undefined
+                              : () => flipMode(setDayMode, item.name)
+                          }
                           variant="outlined"
-                          currency={priceCur}
+                          currency={isBond ? "azn" : priceCur}
                         />
                       </AnimatedFigure>
                     ) : hasExtQuote ? (
@@ -833,6 +876,26 @@ export function AllocationList({
                   costs no mount work either. Rows never tapped keep an
                   empty collapsed wrapper — the factor table isn't in the
                   DOM until it's first asked for. */}
+              {isBond && (
+                <div
+                  aria-hidden={!bondIsOpen}
+                  className={`grid transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none ${
+                    bondIsOpen
+                      ? "grid-rows-[1fr] opacity-100"
+                      : "grid-rows-[0fr] opacity-0"
+                  }`}
+                >
+                  <div className="min-h-0 overflow-hidden">
+                    {momoOpen[item.name] != null ? (
+                      book ? (
+                        <FundBondBookPanel book={book} />
+                      ) : bond ? (
+                        <FundBondDetails {...bond} />
+                      ) : null
+                    ) : null}
+                  </div>
+                </div>
+              )}
               {momoRow && (
                 <div
                   aria-hidden={!momoIsOpen}

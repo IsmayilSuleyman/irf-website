@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import type { Holding } from "@/lib/sheets";
+import { isBondSector } from "@/lib/fundBonds";
 import { getDailyCloses, isTickerSymbol, type DailyClose } from "@/lib/yahoo";
 import type { MomentumItem } from "@/lib/momentum";
 
@@ -76,7 +77,9 @@ export async function getSpyReferences(): Promise<SpyReferences> {
  *  renormalize over its weight. */
 const YTD_MIN_DAYS = 45;
 
-/** Non-cash holdings with at least one momentum factor available. */
+/** Non-cash holdings with at least one momentum factor available. Bonds —
+ *  bond ETFs too — stay out: ranked against stocks they would sit at the
+ *  bottom and raise sell signals for doing their job. */
 export function buildMomentumItems(
   holdings: Holding[],
   spy: SpyReferences,
@@ -86,7 +89,13 @@ export function buildMomentumItems(
     now.getTime() - Date.UTC(now.getUTCFullYear(), 0, 1) <
     YTD_MIN_DAYS * 86_400_000;
   return holdings
-    .filter((h) => !h.isCash && h.priceUsd > 0 && isTickerSymbol(h.symbol))
+    .filter(
+      (h) =>
+        !h.isCash &&
+        h.priceUsd > 0 &&
+        isTickerSymbol(h.symbol) &&
+        !isBondSector(h.sector),
+    )
     .map<MomentumItem>((h) => {
       const ret = (ref: number | null) =>
         ref != null && ref > 0 ? h.priceUsd / ref - 1 : null;
