@@ -6,7 +6,9 @@ export const BANK_TABS: NavTab[] = [
     key: "hesabim",
     href: "/bank",
     label: "Hesabım",
-    isActive: (p) => p.startsWith("/bank"),
+    // Not lit on /bank/history: a lit tab only scrolls up, and there
+    // Hesabım has to lead back.
+    isActive: (p) => p.startsWith("/bank") && !p.startsWith("/bank/history"),
     icon: (
       <svg width="20" height="20" viewBox="0 0 24 24" {...TAB_STROKE} aria-hidden>
         <path d="M3 9.5 12 4l9 5.5" />
