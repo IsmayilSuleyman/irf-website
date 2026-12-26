@@ -1674,6 +1674,55 @@ begin
 end;
 $function$;
 
+CREATE OR REPLACE FUNCTION public.admin_set_share_caps(p_float_cap_pct numeric, p_external_cap_pct numeric)
+ RETURNS json
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+declare
+  v_principal text;
+  v_promised  numeric;
+begin
+  if not public.is_fund_admin() then
+    raise exception 'not authorized' using errcode = '42501';
+  end if;
+  -- "is not true" also catches null; NaN sorts above every number.
+  if (p_float_cap_pct between 0 and 1
+      and p_external_cap_pct between 0 and 1) is not true then
+    raise exception 'Limitlər 0–100%% aralığında olmalıdır.';
+  end if;
+  if p_external_cap_pct > p_float_cap_pct then
+    raise exception 'Kənar üzvlərin limiti ümumi limitdən çox ola bilməz.';
+  end if;
+
+  update public.fund_config
+     set float_cap_pct    = round(p_float_cap_pct, 4),
+         external_cap_pct = round(p_external_cap_pct, 4),
+         updated_at       = now()
+   where id = 1
+  returning principal_name into v_principal;
+
+  -- Shares İsmayıl has promised under the old cap (his open sell orders,
+  -- his and the fund's sales awaiting confirmation) can still leave him.
+  -- If they no longer fit, the new floor would not hold: refuse it (this
+  -- undoes the update) until he has cancelled or settled them.
+  v_promised :=
+    coalesce((select sum(o.remaining_units) from public.orders o
+              where o.side = 'sell' and o.status in ('open','partial') and o.hidden = false
+                and public.norm(o.holder_name) = public.norm(v_principal)), 0)
+    + coalesce((select sum(t.units) from public.trades t
+                where t.status = 'pending' and public.norm(t.seller_name) = public.norm(v_principal)), 0);
+  if v_promised > 0 and public.available_to_sell(v_principal) < 0 then
+    raise exception '%', format(
+      'Bu limitə sığmayan satışınız var: %s pay açıq sifarişdədir və ya təsdiq gözləyir. Əvvəlcə Bazar səhifəsində ləğv edin və ya təsdiqləyin.',
+      replace(trim_scale(v_promised)::text, '.', ','));
+  end if;
+
+  return public.admin_share_caps();
+end;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.admin_settle_bank_interest(p_holder_name text DEFAULT NULL::text)
  RETURNS json
  LANGUAGE plpgsql
@@ -1738,6 +1787,33 @@ begin
   );
 end; $function$;
 
+CREATE OR REPLACE FUNCTION public.admin_share_caps()
+ RETURNS json
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+begin
+  if not public.is_fund_admin() then
+    raise exception 'not authorized' using errcode = '42501';
+  end if;
+  return (
+    select json_build_object(
+      'total_units',      c.total_units,
+      'float_cap_pct',    c.float_cap_pct,
+      'external_cap_pct', c.external_cap_pct,
+      -- Cap less room = taken: what the others hold, plus what İsmayıl has
+      -- promised them (pending sales, open sell orders).
+      'others_units',     c.total_units * c.float_cap_pct
+                            - public.available_to_sell(c.principal_name),
+      -- Held, pending and open buy orders: what place_order counts.
+      'external_units',   public.external_committed_units()
+    )
+    from public.fund_config c where c.id = 1
+  );
+end;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.available_to_sell(p_holder text)
  RETURNS numeric
  LANGUAGE sql
@@ -1751,6 +1827,9 @@ AS $function$
                   and public.norm(o.holder_name) = public.norm(p_holder)), 0)
     - coalesce((select sum(t.units) from public.trades t
                 where t.status='pending' and public.norm(t.seller_name) = public.norm(p_holder)), 0)
+    -- The floor İsmayıl keeps; nobody else has one.
+    - coalesce((select c.total_units * (1 - c.float_cap_pct) from public.fund_config c
+                where c.id = 1 and public.norm(c.principal_name) = public.norm(p_holder)), 0)
 $function$;
 
 CREATE OR REPLACE FUNCTION public.az_money(p numeric)
@@ -2738,12 +2817,11 @@ CREATE OR REPLACE FUNCTION public.fund_sell_capacity()
  STABLE SECURITY DEFINER
  SET search_path TO 'public', 'pg_temp'
 AS $function$
-declare v_total numeric; v_cap_pct numeric; v_committed numeric;
+declare v_total numeric; v_principal text;
 begin
-  select total_units, float_cap_pct into v_total, v_cap_pct from public.fund_config where id=1;
+  select total_units, principal_name into v_total, v_principal from public.fund_config where id=1;
   if v_total is null or v_total <= 0 then return 0; end if;
-  v_committed := public.committed_public_units();
-  return greatest(0, v_total * v_cap_pct - v_committed);
+  return greatest(0, public.available_to_sell(v_principal));
 end; $function$;
 
 CREATE OR REPLACE FUNCTION public.get_minute_series(p_step_minutes integer, p_hours integer, p_holder text DEFAULT NULL::text)
@@ -4641,6 +4719,23 @@ begin
 end;
 $function$;
 
+CREATE OR REPLACE FUNCTION public.tg_fund_config_log_share_caps()
+ RETURNS trigger
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public', 'pg_temp'
+AS $function$
+begin
+  insert into public.settings_changes (changed_by, setting, old_value, new_value)
+  values (auth.uid(), 'share_caps',
+    jsonb_build_object('float_cap_pct', old.float_cap_pct,
+                       'external_cap_pct', old.external_cap_pct),
+    jsonb_build_object('float_cap_pct', new.float_cap_pct,
+                       'external_cap_pct', new.external_cap_pct));
+  return null;
+end;
+$function$;
+
 CREATE OR REPLACE FUNCTION public.tg_trade_notify_insert()
  RETURNS trigger
  LANGUAGE plpgsql
@@ -4757,6 +4852,7 @@ alter table public.extended_hours_history add constraint extended_hours_history_
 alter table public.external_users add constraint external_users_pkey PRIMARY KEY (user_id);
 alter table public.fund_config add constraint fund_config_pkey PRIMARY KEY (id);
 alter table public.fund_config add constraint fund_config_commission_range CHECK (((commission >= (0)::numeric) AND (commission <= 0.2)));
+alter table public.fund_config add constraint fund_config_share_caps_range CHECK (((external_cap_pct >= (0)::numeric) AND (external_cap_pct <= float_cap_pct) AND (float_cap_pct <= (1)::numeric)));
 alter table public.fund_config add constraint fund_config_singleton CHECK ((id = 1));
 alter table public.fund_minute_snapshots add constraint fund_minute_snapshots_pkey PRIMARY KEY (minute_bucket);
 alter table public.fund_minute_snapshots add constraint fund_minute_snapshots_unit_price_azn_check CHECK ((unit_price_azn >= (0)::numeric));
@@ -4842,6 +4938,7 @@ CREATE TRIGGER pin_full_name BEFORE INSERT OR UPDATE ON auth.users FOR EACH ROW 
 CREATE TRIGGER bond_trade_notify_insert AFTER INSERT ON public.bond_trades FOR EACH ROW EXECUTE FUNCTION public.tg_bond_trade_notify_insert();
 CREATE TRIGGER bond_trade_notify_settle AFTER UPDATE ON public.bond_trades FOR EACH ROW EXECUTE FUNCTION public.tg_bond_trade_notify_settle();
 CREATE TRIGGER fund_config_log_commission AFTER UPDATE OF commission ON public.fund_config FOR EACH ROW WHEN ((old.commission IS DISTINCT FROM new.commission)) EXECUTE FUNCTION public.tg_fund_config_log_commission();
+CREATE TRIGGER fund_config_log_share_caps AFTER UPDATE OF float_cap_pct, external_cap_pct ON public.fund_config FOR EACH ROW WHEN (((old.float_cap_pct IS DISTINCT FROM new.float_cap_pct) OR (old.external_cap_pct IS DISTINCT FROM new.external_cap_pct))) EXECUTE FUNCTION public.tg_fund_config_log_share_caps();
 CREATE TRIGGER trade_notify_insert AFTER INSERT ON public.trades FOR EACH ROW EXECUTE FUNCTION public.tg_trade_notify_insert();
 CREATE TRIGGER trade_notify_settle AFTER UPDATE ON public.trades FOR EACH ROW EXECUTE FUNCTION public.tg_trade_notify_settle();
 
@@ -5082,10 +5179,14 @@ revoke all on function public.admin_set_credit_offer(text,text,numeric) from pub
 grant execute on function public.admin_set_credit_offer(text,text,numeric) to authenticated, service_role;
 revoke all on function public.admin_set_external(uuid,boolean) from public, anon, authenticated, service_role;
 grant execute on function public.admin_set_external(uuid,boolean) to authenticated, service_role;
+revoke all on function public.admin_set_share_caps(numeric,numeric) from public, anon, authenticated, service_role;
+grant execute on function public.admin_set_share_caps(numeric,numeric) to authenticated, service_role;
 revoke all on function public.admin_settle_bank_interest(text) from public, anon, authenticated, service_role;
 grant execute on function public.admin_settle_bank_interest(text) to authenticated, service_role;
 revoke all on function public.admin_settle_daily_rewards(text) from public, anon, authenticated, service_role;
 grant execute on function public.admin_settle_daily_rewards(text) to authenticated, service_role;
+revoke all on function public.admin_share_caps() from public, anon, authenticated, service_role;
+grant execute on function public.admin_share_caps() to authenticated, service_role;
 revoke all on function public.available_to_sell(text) from public, anon, authenticated, service_role;
 grant execute on function public.available_to_sell(text) to service_role;
 revoke all on function public.az_money(numeric) from public, anon, authenticated, service_role;
@@ -5232,6 +5333,8 @@ revoke all on function public.tg_bond_trade_notify_settle() from public, anon, a
 grant execute on function public.tg_bond_trade_notify_settle() to service_role;
 revoke all on function public.tg_fund_config_log_commission() from public, anon, authenticated, service_role;
 grant execute on function public.tg_fund_config_log_commission() to service_role;
+revoke all on function public.tg_fund_config_log_share_caps() from public, anon, authenticated, service_role;
+grant execute on function public.tg_fund_config_log_share_caps() to service_role;
 revoke all on function public.tg_trade_notify_insert() from public, anon, authenticated, service_role;
 grant execute on function public.tg_trade_notify_insert() to service_role;
 revoke all on function public.tg_trade_notify_settle() from public, anon, authenticated, service_role;
@@ -5255,7 +5358,7 @@ comment on table private.backup_runs is 'backup: skip. The backup''s own run log
 comment on table public.bank_rate_policy is 'How the advertised bank rates follow liquidity (one row). Written only by set_bank_rate_policy and reprice_bank_rates; read by admins.';
 comment on table public.extended_hours_history is 'backup: skip. Rolling seven-day window, refilled every minute.';
 comment on table public.fund_minute_snapshots is 'backup: skip. Rewritten every minute and pruned after 45 days.';
-comment on table public.settings_changes is 'Audit trail of the money settings (commission, bank rate tables). Written only by the database: tg_fund_config_log_commission and admin_set_bank_product_terms.';
+comment on table public.settings_changes is 'Audit trail of the money settings (commission, ownership caps, bank rate tables and the rule that prices them). Written only by the database: triggers on fund_config and the bank rate functions.';
 
 -- Realtime publication
 alter publication supabase_realtime add table public.price_history;
@@ -5311,4 +5414,4 @@ select cron.schedule('irf-vacuum-http-responses', '37 2 * * *', $job$vacuum net.
 -- Rows expected in private.app_secrets: names only, values are never captured.
 --   market_refresh_secret, payment_reminder_secret
 
--- Captured: 29 tables, 0 views, 3 sequences, 96 functions, 6 triggers, 34 policies, 6 cron jobs.
+-- Captured: 29 tables, 0 views, 3 sequences, 99 functions, 7 triggers, 34 policies, 6 cron jobs.
