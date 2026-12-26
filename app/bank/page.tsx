@@ -72,6 +72,7 @@ import { getMyPersonalDebts } from "@/lib/personalDebts";
 import { listAppUsers, listRegistrations } from "@/lib/access";
 import { AccessPanel } from "@/components/AccessPanel";
 import { RegistrationsPanel } from "@/components/RegistrationsPanel";
+import { METAL_BARS } from "@/components/MetalMark";
 import { GoogleLinkCard } from "@/components/GoogleLinkCard";
 import { GoogleLinkBanner } from "@/components/GoogleLinkBanner";
 import { parseGoogleLinkStatus } from "@/lib/googleLink";
@@ -154,8 +155,7 @@ function QuickActions({
             desc: "Qızılın üçün geri alış təklifimiz",
             icon: (
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M9 5h6l2.4 4.5H6.6L9 5Z" />
-                <path d="M6.5 12.5h11L20 18H4l2.5-5.5Z" />
+                {METAL_BARS}
               </svg>
             ),
           },

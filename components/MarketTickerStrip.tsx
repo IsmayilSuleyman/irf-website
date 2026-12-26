@@ -11,6 +11,7 @@ import { AnimatePresence, m } from "framer-motion";
 import { formatAzn, formatGrouped } from "@/lib/portfolio";
 import { Masked } from "@/components/Masked";
 import { ASSET_ICONS } from "@/components/assetIcons";
+import { MetalMark, metalOf } from "@/components/MetalMark";
 import { SectorIcon } from "@/components/SectorIcon";
 import { EXTENDED_META } from "@/components/extendedHoursMeta";
 import { useLivePricing } from "@/components/LivePricing";
@@ -107,6 +108,20 @@ function TileSpark({
         opacity="0.75"
       />
     </svg>
+  );
+}
+
+/** A holding's mark: the metals' own, or its sector's glyph. */
+function holdingMark(ticker: string, sector: string | null | undefined) {
+  const metal = metalOf(ticker);
+  if (metal) return <MetalMark metal={metal} />;
+  return (
+    <span
+      aria-hidden
+      className="inline-flex shrink-0 text-black/45 dark:text-white/55"
+    >
+      <SectorIcon sector={sector ?? ""} className="h-3.5 w-3.5" />
+    </span>
   );
 }
 
@@ -413,14 +428,7 @@ export function MarketTickerStrip({
           label={q.label}
           price={`${formatGrouped(q.price, 2)}$`}
           changePct={q.changePct}
-          icon={
-            <span
-              aria-hidden
-              className="inline-flex shrink-0 text-black/45 dark:text-white/55"
-            >
-              <SectorIcon sector={q.sector ?? ""} className="h-3.5 w-3.5" />
-            </span>
-          }
+          icon={holdingMark(q.label, q.sector)}
           sessionIcon={sessionGlyph(q.sessionMode)}
           spark={q.spark}
           sparkId={`${q.key}-${copy}`}

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { FoldRow } from "@/components/FoldCard";
 import { m } from "framer-motion";
 import { Masked } from "@/components/Masked";
+import { MetalMark, markDisc } from "@/components/MetalMark";
 import { formatAzn, formatGroupedTrim } from "@/lib/portfolio";
 import type { AssetPosition } from "@/lib/personalAssets";
 
@@ -77,18 +78,12 @@ function assetGlyph(iconKey: string | null, size: "stage" | "side"): ReactNode {
         </span>
       );
     case "gold":
-      return (
-        <svg viewBox="0 0 24 24" className={cls} fill="currentColor" aria-hidden>
-          <path d="M9 5h6l2.4 4.5H6.6L9 5Z" />
-          <path d="M6.5 12.5h11L20 18H4l2.5-5.5Z" />
-        </svg>
-      );
     case "silver":
       return (
-        <svg viewBox="0 0 24 24" className={cls} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinejoin="round" aria-hidden>
-          <path d="M9 5h6l2.4 4.5H6.6L9 5Z" />
-          <path d="M6.5 12.5h11L20 18H4l2.5-5.5Z" />
-        </svg>
+        <MetalMark
+          metal={iconKey}
+          className={size === "stage" ? "h-16 w-16" : "h-6 w-6"}
+        />
       );
     default:
       return (
@@ -225,7 +220,7 @@ export function BankAssetsVault({
             type="button"
             aria-label={prev.label}
             onClick={() => go(-1)}
-            className="flex h-10 w-10 shrink-0 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-black/[0.05] opacity-70 transition hover:opacity-100 dark:bg-white/[0.07]"
+            className={`flex h-10 w-10 shrink-0 sm:h-14 sm:w-14 items-center justify-center rounded-full opacity-70 transition hover:opacity-100 ${markDisc(prev.iconKey)}`}
           >
               <m.span
                 key={prev.key}
@@ -277,7 +272,7 @@ export function BankAssetsVault({
             type="button"
             aria-label={next.label}
             onClick={() => go(1)}
-            className="flex h-10 w-10 shrink-0 sm:h-14 sm:w-14 items-center justify-center rounded-full bg-black/[0.05] opacity-70 transition hover:opacity-100 dark:bg-white/[0.07]"
+            className={`flex h-10 w-10 shrink-0 sm:h-14 sm:w-14 items-center justify-center rounded-full opacity-70 transition hover:opacity-100 ${markDisc(next.iconKey)}`}
           >
               <m.span
                 key={next.key}

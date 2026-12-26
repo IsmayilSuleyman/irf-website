@@ -3,6 +3,8 @@
 // spellings) so the same sector always renders with the same glyph. Unmatched
 // sectors fall back to a pie-slice — a literal "sector".
 
+import { METAL_BARS } from "@/components/MetalMark";
+
 type IconKey =
   | "cash"
   | "communication"
@@ -72,13 +74,7 @@ const GLYPHS: Record<IconKey, React.ReactNode> = {
       <path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2" />
     </>
   ),
-  metals: (
-    <>
-      <path d="M9.8 7.5h4.4l1.5 5H8.3z" />
-      <path d="M4.6 14.5H9l1.5 5H3.1z" />
-      <path d="M15 14.5h4.4l1.5 5h-7.4z" />
-    </>
-  ),
+  metals: METAL_BARS,
   realEstate: (
     <>
       <rect x="4" y="2" width="16" height="20" rx="2" />

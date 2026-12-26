@@ -6,6 +6,7 @@ import { AnimatePresence, m } from "framer-motion";
 import { formatAzn, formatGrouped } from "@/lib/portfolio";
 import { Masked } from "@/components/Masked";
 import { ASSET_ICONS } from "@/components/assetIcons";
+import { MetalMark, markDisc, metalOf } from "@/components/MetalMark";
 import { SectorIcon } from "@/components/SectorIcon";
 import { useLivePricing } from "@/components/LivePricing";
 import {
@@ -62,11 +63,18 @@ function Pill({ pct }: { pct: number | null }) {
   );
 }
 
-function IconDisc({ children }: { children: ReactNode }) {
+function IconDisc({
+  markKey,
+  children,
+}: {
+  /** Asset key or ticker, for the metals' own tint. */
+  markKey: string;
+  children: ReactNode;
+}) {
   return (
     <span
       aria-hidden
-      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black/5 dark:bg-white/10"
+      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${markDisc(markKey)}`}
     >
       {children}
     </span>
@@ -95,7 +103,7 @@ function Row({
 }) {
   const cells = (
     <>
-      <IconDisc>{icon}</IconDisc>
+      <IconDisc markKey={rowKey}>{icon}</IconDisc>
       <span
         className={`truncate pl-0.5 text-[13px] text-black/85 dark:text-white/90 ${
           onOpen
@@ -317,7 +325,10 @@ export function MarketRailCard({
       : asset
         ? null
         : (INDEX_SYMBOLS[openKey] ?? null);
-    const icon = isHolding ? (
+    const metal = isHolding ? metalOf(openQuote.label) : null;
+    const icon = metal ? (
+      <MetalMark metal={metal} />
+    ) : isHolding ? (
       <span className="inline-flex text-black/45 dark:text-white/55">
         <SectorIcon sector={openQuote.sector ?? ""} className="h-3.5 w-3.5" />
       </span>
@@ -327,7 +338,9 @@ export function MarketRailCard({
     detail = (
       <div className="flex flex-1 flex-col text-[12px]">
         <div className="flex items-center gap-2">
-          <IconDisc>{icon}</IconDisc>
+          <IconDisc markKey={isHolding ? openQuote.label : openKey}>
+            {icon}
+          </IconDisc>
           <span className="min-w-0 truncate text-[14px] font-semibold text-black/85 dark:text-white/90">
             {title}
           </span>

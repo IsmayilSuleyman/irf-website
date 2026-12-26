@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { ASSET_ICONS } from "@/components/assetIcons";
+import { markDisc, metalOf } from "@/components/MetalMark";
 import { SectorIcon } from "@/components/SectorIcon";
 
 // Company logos for the Fond Portfeli rows (İsmayıl's ask), loaded from
@@ -59,6 +60,17 @@ export function HoldingLogo({
     </span>
   );
 
+  // Gold and silver keep their own tint: they share a sector, and so a shade.
+  if (metalOf(key)) {
+    return (
+      <span
+        aria-hidden
+        className={`flex shrink-0 items-center justify-center rounded-full ${markDisc(key)} ${className}`}
+      >
+        {own}
+      </span>
+    );
+  }
   if (own) return chip(<span className="flex items-center justify-center">{own}</span>);
   if (!url || failed) {
     return chip(<SectorIcon sector={sector ?? ""} className="h-3.5 w-3.5" />);
