@@ -1,0 +1,683 @@
+/* ============================================================
+   The New Year season (components/season): the snow, the lights under the
+   headers, the countdown and the night over Baku. Loaded only while the
+   season is on; html[data-season] switches the page over.
+   ============================================================ */
+
+/* The snowfall lies between the page's background and its cards, apart from a
+   few flakes over them. lvh: the phone's address bar sliding away must not
+   resize it. */
+.season-sky {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
+  pointer-events: none;
+}
+/* Over the page's content (z-10), under the tab bar and the menus. */
+.season-sky-front {
+  z-index: 20;
+}
+
+/* A cold morning over the light page: white snow needs something to fall
+   in front of. */
+html[data-season] .page-glow {
+  background:
+    radial-gradient(900px 460px at 50% -60px, rgba(140, 184, 220, 0.34), transparent),
+    radial-gradient(620px 420px at 6% 60px, var(--glow-1), transparent),
+    radial-gradient(680px 520px at 100% 70%, var(--glow-2), transparent);
+}
+html.dark[data-season] .page-glow {
+  background:
+    radial-gradient(900px 420px at 50% -80px, rgba(148, 190, 226, 0.1), transparent),
+    radial-gradient(620px 420px at 6% 60px, var(--glow-1), transparent),
+    radial-gradient(680px 520px at 100% 70%, var(--glow-2), transparent);
+}
+
+/* The bank pages paint their blue ground on <main>, over the snow. For the
+   season the same ground moves to the layer behind it. */
+@supports selector(:has(*)) {
+  html[data-season] .bg-bank-section {
+    background: none;
+  }
+  html[data-season] body:has(.bg-bank-section) .page-glow {
+    background:
+      radial-gradient(900px 460px at 50% -60px, rgba(140, 176, 228, 0.34), transparent),
+      linear-gradient(135deg, #ffffff 0%, #f4f7fd 50%, #e8eefa 100%);
+  }
+  html.dark[data-season] body:has(.bg-bank-section) .page-glow {
+    background:
+      radial-gradient(900px 420px at 50% -80px, rgba(150, 184, 236, 0.12), transparent),
+      linear-gradient(135deg, #0a0d12 0%, #0c1120 50%, #0b1226 100%);
+  }
+}
+
+/* ---- Snow on the cards (snowCaps.ts measures and draws it) ---- */
+[data-drift="card"] {
+  position: relative;
+}
+[data-drift="card"]::before,
+[data-drift="dock"]::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  /* -1px: the card's own border sits outside the padding box. */
+  top: -17px;
+  left: -7px;
+  right: -7px;
+  height: var(--drift-h);
+  background: var(--drift) 0 0 / 100% 100% no-repeat;
+  pointer-events: none;
+  /* It is already lying there when the page opens, and deepens while you
+     look on. 16px = the card's edge inside the drawing. */
+  transform-origin: 50% 16px;
+  animation: drift-settle 26s cubic-bezier(0.2, 0.7, 0.3, 1) both;
+}
+.dark [data-drift]::before,
+.dark [data-drift]::after {
+  opacity: 0.92;
+}
+@keyframes drift-settle {
+  from {
+    transform: scaleY(0.4);
+  }
+}
+
+/* ---- The string of lights under a header (Garland.tsx) ---- */
+.season-lights {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: 40px;
+  margin-top: -1px;
+  pointer-events: none;
+}
+.season-lights > svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.season-wire {
+  fill: none;
+  stroke: rgba(30, 56, 44, 0.5);
+  stroke-width: 1;
+}
+.season-cap {
+  fill: #47564e;
+}
+.season-bulb {
+  fill: #ffc75f;
+  stroke: #cf8f26;
+  stroke-width: 0.6;
+}
+.season-core {
+  fill: #fff7e2;
+}
+.season-light-warm stop {
+  stop-color: #ffb63e;
+}
+.season-light-fund stop {
+  stop-color: #22c266;
+}
+.season-light-bank stop {
+  stop-color: #4a84ff;
+}
+[data-tone="fund"] > svg > g > .season-bulb[data-own] {
+  fill: #3ecb7d;
+  stroke: #15803d;
+}
+[data-tone="bank"] > svg > g > .season-bulb[data-own] {
+  fill: #6d9dff;
+  stroke: #2f61d8;
+}
+[data-tone="bank"] > svg > .season-wire {
+  stroke: rgba(32, 48, 92, 0.45);
+}
+.dark .season-lights > svg > .season-wire {
+  stroke: rgba(255, 255, 255, 0.3);
+}
+.dark .season-cap {
+  fill: #7b8781;
+}
+.season-glow {
+  animation: season-twinkle 3.8s ease-in-out infinite;
+}
+@keyframes season-twinkle {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.28;
+  }
+}
+
+/* ---- The countdown in a header (Countdown.tsx) ---- */
+.season-count {
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: 999px;
+  -webkit-tap-highlight-color: transparent;
+}
+/* A glass ball on a thread, in the house's colour. It is taller than the
+   row, so it gives that height back in its margins. */
+.season-ball {
+  --glass-1: #46c981;
+  --glass-2: #15803d;
+  --glass-3: #083f21;
+  position: relative;
+  top: 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  margin: -5px 0;
+  border-radius: 50%;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  background:
+    radial-gradient(circle at 31% 21%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.28) 9%, transparent 22%),
+    radial-gradient(circle at 74% 84%, rgba(255, 255, 255, 0.24), transparent 26%),
+    radial-gradient(circle at 40% 32%, var(--glass-1), var(--glass-2) 50%, var(--glass-3));
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.25),
+    inset 0 -4px 9px rgba(0, 0, 0, 0.22),
+    0 4px 10px rgba(6, 50, 28, 0.28);
+  transform-origin: 50% -30px;
+  animation: season-swing 4.2s ease-out both;
+}
+[data-tone="bank"] > .season-ball {
+  --glass-1: #7da6ff;
+  --glass-2: #2f61d8;
+  --glass-3: #122a6b;
+}
+.season-ball::before {
+  content: "";
+  position: absolute;
+  bottom: calc(100% + 3px);
+  left: calc(50% - 0.5px);
+  width: 1px;
+  height: 70px;
+  background: #c9973f;
+}
+.season-ball::after {
+  content: "";
+  position: absolute;
+  bottom: calc(100% - 2px);
+  left: calc(50% - 5px);
+  width: 10px;
+  height: 6px;
+  border-radius: 2.5px 2.5px 1px 1px;
+  background: linear-gradient(90deg, #a06c18, #ffe3a3 42%, #b57f25);
+}
+.season-ball b {
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.season-ball b[data-year] {
+  font-size: 13px;
+}
+.season-ball i {
+  margin-top: 1px;
+  font-size: 9px;
+  font-weight: 600;
+  font-style: normal;
+}
+/* Small phones: it takes its width out of the gaps beside it. On the very
+   smallest the header's own buttons need all there is. */
+@media (max-width: 379px) {
+  .season-ball {
+    width: 38px;
+    height: 38px;
+    margin: -3px -8px;
+  }
+}
+@media (max-width: 349px) {
+  .season-count {
+    display: none;
+  }
+}
+@keyframes season-swing {
+  0% {
+    transform: rotate(0);
+  }
+  12% {
+    transform: rotate(9deg);
+  }
+  30% {
+    transform: rotate(-6.5deg);
+  }
+  48% {
+    transform: rotate(4deg);
+  }
+  66% {
+    transform: rotate(-2.2deg);
+  }
+  84% {
+    transform: rotate(1deg);
+  }
+  100% {
+    transform: rotate(0);
+  }
+}
+/* A wide header has the room for words beside its tabs and the date. */
+.season-line {
+  display: none;
+}
+@media (min-width: 1152px) {
+  .season-ball {
+    display: none;
+  }
+  .season-line {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 14px 0 11px;
+    border: 1px solid rgba(190, 134, 38, 0.42);
+    border-radius: 999px;
+    background: linear-gradient(180deg, rgba(255, 252, 244, 0.95), rgba(255, 241, 208, 0.75));
+    box-shadow: 0 1px 2px rgba(120, 80, 10, 0.1);
+    color: #7a5510;
+    font-size: 13px;
+    white-space: nowrap;
+    transition:
+      transform 0.2s,
+      border-color 0.2s;
+  }
+  .season-count:hover > .season-line {
+    transform: translateY(-1px);
+    border-color: rgba(190, 134, 38, 0.75);
+  }
+  .season-line svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+  }
+  .season-line b {
+    font-weight: 650;
+  }
+  .dark .season-line {
+    border-color: rgba(255, 210, 128, 0.32);
+    background: rgba(255, 204, 112, 0.09);
+    color: #ffdc9c;
+    box-shadow: none;
+  }
+}
+
+/* ---- The night over Baku (MidnightShow.tsx, BakuNight.tsx) ----
+   One 1600 × 900 board covers the screen, held at its bottom middle; --u is
+   one unit of it. Every piece stands where the board says, in that unit. */
+html[data-night] {
+  overflow: hidden;
+}
+.night {
+  --u: max(100vw / 1600, 100vh / 900);
+  --water: calc(158 * var(--u));
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  color: #fff;
+  outline: none;
+  background:
+    linear-gradient(180deg, #15305a, #0a1a33) 0 100% / 100% var(--water) no-repeat,
+    radial-gradient(calc(760 * var(--u)) calc(230 * var(--u)) at 50% calc(100% - var(--water)), rgba(255, 164, 96, 0.24), transparent),
+    linear-gradient(180deg, #030814 0%, #08142e 42%, #123059 78%, #2b5684 100%) 0 0 / 100% calc(100% - var(--water)) no-repeat,
+    #0a1a33;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: opacity 0.5s ease;
+  animation: night-in 0.9s ease both;
+}
+@supports (height: 100dvh) {
+  .night {
+    --u: max(100vw / 1600, 100dvh / 900);
+  }
+}
+.night::backdrop {
+  background: rgba(3, 8, 20, 0.6);
+}
+.night[data-leaving] {
+  opacity: 0;
+}
+@keyframes night-in {
+  from {
+    opacity: 0;
+  }
+}
+.night-stars,
+.night-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+/* Its box is the waterline itself: the city stands on it, its reflection
+   hangs from it. */
+.night-ground {
+  position: absolute;
+  left: 50%;
+  bottom: var(--water);
+  z-index: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.night-ground > *,
+.night-ground svg {
+  position: absolute;
+}
+.night-city {
+  left: calc(-800 * var(--u));
+  bottom: 0;
+  width: calc(1600 * var(--u));
+  height: calc(362 * var(--u));
+}
+.night-glints {
+  left: calc(-800 * var(--u));
+  top: 0;
+  width: calc(1600 * var(--u));
+  height: calc(104 * var(--u));
+}
+.night-mirror {
+  transform: scaleY(-0.62);
+  opacity: 0.5;
+}
+/* The water over the reflections: still lines, darker towards the shore. */
+.night-ground::after {
+  content: "";
+  position: absolute;
+  left: calc(-800 * var(--u));
+  top: 0;
+  width: calc(1600 * var(--u));
+  height: var(--water);
+  background:
+    repeating-linear-gradient(180deg, transparent 0 calc(3 * var(--u)), rgba(12, 30, 58, 0.62) calc(3.4 * var(--u)) calc(6.4 * var(--u)), transparent calc(7 * var(--u))),
+    linear-gradient(180deg, rgba(20, 48, 88, 0.1), rgba(10, 26, 51, 0.9) 82%);
+}
+.night-shore {
+  z-index: 1;
+  left: calc(-800 * var(--u));
+  top: calc(-52 * var(--u));
+  width: calc(1600 * var(--u));
+  height: calc(210 * var(--u));
+}
+.night-tree {
+  z-index: 2;
+  left: calc(-232 * var(--u));
+  top: calc(-117 * var(--u));
+  width: calc(175 * var(--u));
+  height: calc(256.25 * var(--u));
+}
+.night-tree > svg {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.night-bulbs {
+  animation: season-twinkle 3.3s ease-in-out infinite;
+}
+
+.night-words,
+.night-close,
+.night-snow {
+  z-index: 1;
+}
+.night-words {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  place-items: center;
+  height: calc(100% - 496 * var(--u));
+  min-height: 210px;
+  padding: calc(env(safe-area-inset-top) + 34px) 20px 0;
+  text-align: center;
+  pointer-events: none;
+}
+.night-words > * {
+  grid-area: 1 / 1;
+}
+.night-count p {
+  margin-bottom: 14px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.26em;
+  text-indent: 0.26em;
+  text-transform: uppercase;
+  color: #ffdc9c;
+}
+.night-count .num {
+  display: flex;
+  justify-content: center;
+  font-size: clamp(48px, min(14vw, 16vh), 108px);
+}
+.night-count span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 1.55em;
+}
+.night-count b {
+  font-weight: 250;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
+}
+.night-count i {
+  margin-top: 4px;
+  font-size: 12px;
+  font-style: normal;
+  letter-spacing: 0;
+  color: rgba(255, 255, 255, 0.62);
+}
+.night-words small {
+  display: block;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.72);
+}
+.night-count small {
+  margin-top: 22px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.5);
+}
+.night-ten,
+.night-greeting h2 {
+  background: linear-gradient(180deg, #fff6df 8%, #ffd583 48%, #d99a34 92%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.night-ten {
+  padding: 0 0.08em;
+  font-size: clamp(140px, min(46vw, 34vh), 320px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.05em;
+  animation: night-tick 1s ease-out both;
+}
+@keyframes night-tick {
+  0% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+  22% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  78% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+.night-greeting > * {
+  opacity: 0;
+}
+.night-greeting h2 {
+  font-size: clamp(76px, min(34vw, 25vh), 240px);
+  font-weight: 650;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+.night-greeting p {
+  margin-top: 6px;
+  font-size: clamp(22px, min(6.4vw, 5vh), 44px);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-shadow: 0 1px 14px rgba(3, 8, 20, 0.7);
+}
+.night-greeting small {
+  max-width: 21em;
+  margin: 10px auto 0;
+  font-size: clamp(14px, 2vh, 18px);
+  line-height: 1.45;
+  text-shadow: 0 1px 10px rgba(3, 8, 20, 0.8);
+}
+/* The figures come in as the sparks that wrote them let go (3.5 s). */
+.night[data-stage="after"] .night-greeting > * {
+  animation: night-in 1.1s ease 3.2s both;
+  opacity: 1;
+}
+.night[data-stage="after"] .night-greeting p {
+  animation: night-rise 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) 1.5s both;
+}
+.night[data-stage="after"] .night-greeting small {
+  animation: night-rise 1.1s cubic-bezier(0.2, 0.7, 0.2, 1) 2.3s both;
+}
+@keyframes night-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+/* A phone on its side has little sky: smaller words, so that they stay above
+   the towers. */
+@media (max-height: 480px) {
+  .night-words {
+    min-height: 0;
+    padding-top: calc(env(safe-area-inset-top) + 12px);
+  }
+  .night-count p {
+    margin-bottom: 4px;
+    font-size: 11px;
+  }
+  .night-count .num {
+    font-size: 46px;
+  }
+  .night-count i {
+    margin-top: 0;
+    font-size: 11px;
+  }
+  .night-count small {
+    display: none;
+  }
+  .night-ten {
+    font-size: 104px;
+  }
+  .night-greeting h2 {
+    font-size: 62px;
+  }
+  .night-greeting p {
+    margin-top: 2px;
+    font-size: 19px;
+  }
+  .night-greeting small {
+    margin-top: 2px;
+    font-size: 13px;
+  }
+}
+.night-close,
+.night-snow {
+  position: absolute;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  background: rgba(8, 20, 42, 0.55);
+  color: rgba(255, 255, 255, 0.86);
+  transition: background 0.2s;
+}
+.night-close:hover,
+.night-snow:hover {
+  background: rgba(24, 44, 80, 0.8);
+}
+.night-close {
+  top: calc(env(safe-area-inset-top) + 14px);
+  right: calc(env(safe-area-inset-right) + 14px);
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+}
+.night-close path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.night-snow {
+  right: calc(env(safe-area-inset-right) + 14px);
+  bottom: calc(env(safe-area-inset-bottom) + 14px);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 42px;
+  padding: 0 12px 0 16px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.night-snow > span {
+  display: flex;
+  width: 34px;
+  height: 20px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.24);
+  transition: background 0.2s;
+}
+.night-snow > span::before {
+  content: "";
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+}
+.night-snow[aria-checked="true"] > span {
+  background: #5b9bff;
+}
+.night-snow[aria-checked="true"] > span::before {
+  transform: translateX(14px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-drift]::before,
+  [data-drift]::after,
+  .season-glow,
+  .season-ball,
+  .night,
+  .night-bulbs,
+  .night-ten,
+  .night[data-stage="after"] .night-greeting :is(h2, p, small) {
+    animation: none;
+  }
+}

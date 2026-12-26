@@ -11,6 +11,7 @@ import { LogoutButton } from "@/components/LogoutButton";
 import { SettingsButton } from "@/components/SettingsButton";
 import { HEADER_DIVIDER, ICON_BTN } from "@/components/iconButton";
 import { HeaderTabs } from "@/components/HeaderTabs";
+import { SeasonCountdown, SeasonLights } from "@/components/season/Season";
 
 // The Rifah Fondu header (dashboard + market + settings). One row: the logo,
 // from lg up the three places as text tabs (Portfelim · Bazar · Fond), and a
@@ -58,6 +59,7 @@ export function Header({
           <Logo width={170} priority />
         </Link>
         {isFamily ? <HeaderTabs view={fundView ? "fund" : null} /> : null}
+        <SeasonCountdown tone="fund" />
 
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
           <span className="num mr-1 hidden text-xs text-black/45 dark:text-white/50 lg:inline">
@@ -96,6 +98,7 @@ export function Header({
           ) : null}
         </div>
       </div>
+      <SeasonLights tone="fund" />
     </m.header>
   );
 }

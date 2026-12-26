@@ -9,6 +9,7 @@ import { ThemeButton } from "@/components/ThemeToggle";
 import { LogoutButton } from "@/components/LogoutButton";
 import { SettingsButton } from "@/components/SettingsButton";
 import { HEADER_DIVIDER, ICON_BTN } from "@/components/iconButton";
+import { SeasonCountdown, SeasonLights } from "@/components/season/Season";
 
 // The İsmayılBank header (/bank, /bonds) — the mirror image of the fund
 // header: wordmark on the left, the same round icon cluster on the right —
@@ -51,6 +52,7 @@ export function BankHeader({
           <IsmayilBankLogo size={28} />
         </Link>
         <HeaderTabs tone="bank" />
+        <SeasonCountdown tone="bank" />
 
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
           <span className="num mr-1 hidden text-xs text-black/45 dark:text-white/50 lg:inline">
@@ -95,6 +97,7 @@ export function BankHeader({
           ) : null}
         </div>
       </div>
+      <SeasonLights tone="bank" />
     </m.header>
   );
 }
