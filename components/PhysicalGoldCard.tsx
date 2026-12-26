@@ -7,6 +7,7 @@ import {
   LiveOfferPerPiece,
   LiveOfferTotal,
 } from "@/components/GoldLive";
+import { MetalMark } from "@/components/MetalMark";
 import type { GoldLiveInit } from "@/lib/goldLive";
 import { formatAzn } from "@/lib/portfolio";
 import type { PricedGoldLine } from "@/lib/physicalGold";
@@ -66,15 +67,7 @@ function GoldLine({ line }: { line: PricedGoldLine }) {
               className="h-[5.25rem] w-[5.25rem] object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.18)] sm:h-32 sm:w-32"
             />
           ) : (
-            <svg
-              viewBox="0 0 24 24"
-              className="h-12 w-12 text-black/50 dark:text-white/60"
-              fill="currentColor"
-              aria-hidden
-            >
-              <path d="M9 5h6l2.4 4.5H6.6L9 5Z" />
-              <path d="M6.5 12.5h11L20 18H4l2.5-5.5Z" />
-            </svg>
+            <MetalMark metal="gold" className="h-12 w-12" />
           )}
         </div>
 

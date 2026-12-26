@@ -1379,7 +1379,9 @@ function assetEmblem(ctx: Ctx, key: AssetKey, cx: number, cy: number, d: number)
     ctx.stroke();
     ctx.lineCap = "butt";
   } else {
-    // Bullion: a small ingot on a big one (the site's own asset glyph).
+    // Bullion: three stacked bars (the site's mark, components/MetalMark).
+    ctx.lineWidth = 5.4 * u;
+    ctx.lineJoin = "round";
     const bar = (x0: number, x1: number, x2: number, x3: number, y0: number, y1: number) => {
       ctx.beginPath();
       ctx.moveTo(cx + x0 * u, cy + y0 * u);
@@ -1387,10 +1389,11 @@ function assetEmblem(ctx: Ctx, key: AssetKey, cx: number, cy: number, d: number)
       ctx.lineTo(cx + x3 * u, cy + y1 * u);
       ctx.lineTo(cx + x2 * u, cy + y1 * u);
       ctx.closePath();
-      ctx.fill();
+      ctx.stroke();
     };
-    bar(-12, 12, -22, 22, -22, -4);
-    bar(-22, 22, -32, 32, 2, 22);
+    bar(-6.6, 6.6, -11.1, 11.1, -19.5, -4.5);
+    bar(-22.2, -9, -26.7, -4.5, 1.5, 16.5);
+    bar(9, 22.2, 4.5, 26.7, 1.5, 16.5);
   }
   ctx.lineWidth = 1;
 }

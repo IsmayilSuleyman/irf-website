@@ -10,6 +10,7 @@ import {
   formatUsd,
 } from "@/lib/portfolio";
 import { ASSET_ICONS } from "@/components/assetIcons";
+import { markDisc } from "@/components/MetalMark";
 import { HoldingDetailChart } from "@/components/HoldingDetailChart";
 import { RowSpark } from "@/components/RowSpark";
 import { SparkRangeToggle } from "@/components/SparkRangeToggle";
@@ -485,7 +486,7 @@ export function AssetHoldingsCard({
                   <RankBadge rank={rank} delta={delta} />
                   <span
                     aria-hidden
-                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-black/5 dark:bg-white/10"
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${markDisc(row.symbol)}`}
                   >
                     {row.icon}
                   </span>

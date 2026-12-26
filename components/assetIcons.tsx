@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
+import { MetalMark } from "@/components/MetalMark";
 
 // Tiny asset marks shared by the ticker strip's tiles and the Aktivlərim
 // card — inline SVGs/glyphs only, kept to the site's palette (brand green
 // for the market/brand marks, the muted gray scale for the rest); shape
-// does the distinguishing. Keys match lib/marketTicker's instrument keys.
+// does the distinguishing, except gold and silver (components/MetalMark).
+// Keys match lib/marketTicker's instrument keys.
 export const ASSET_ICONS: Record<string, ReactNode> = {
   sp500: (
     <svg
@@ -44,33 +46,8 @@ export const ASSET_ICONS: Record<string, ReactNode> = {
       ₿
     </span>
   ),
-  // Bullion bars — a small ingot stacked on a big one. Gold is the filled
-  // stack, silver the outlined one; both stay in the site's gray scale.
-  gold: (
-    <svg
-      viewBox="0 0 24 24"
-      className="h-3 w-3 shrink-0 text-black/45 dark:text-white/55"
-      fill="currentColor"
-      aria-hidden
-    >
-      <path d="M9 5h6l2.4 4.5H6.6L9 5Z" />
-      <path d="M6.5 12.5h11L20 18H4l2.5-5.5Z" />
-    </svg>
-  ),
-  silver: (
-    <svg
-      viewBox="0 0 24 24"
-      className="h-3 w-3 shrink-0 text-black/45 dark:text-white/55"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinejoin="round"
-      aria-hidden
-    >
-      <path d="M9 5h6l2.4 4.5H6.6L9 5Z" />
-      <path d="M6.5 12.5h11L20 18H4l2.5-5.5Z" />
-    </svg>
-  ),
+  gold: <MetalMark metal="gold" />,
+  silver: <MetalMark metal="silver" />,
   oil: (
     <svg
       viewBox="0 0 24 24"
